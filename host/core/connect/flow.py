@@ -12,7 +12,7 @@ import time
 import urllib.request
 import webbrowser
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...client import ApiError, ApiUnavailableError
@@ -50,6 +50,8 @@ class Line:
     text: str
     # Nothing done and nothing wrong: an instance skipped when all were asked for.
     neutral: bool = False
+    # The ssh host a check line reached, for the steps `eggie agent connect` prints.
+    alias: str = field(default="", compare=False)
 
 
 def ping(console_hostname: str) -> None:
@@ -314,7 +316,8 @@ class Connector:
     def _check(self, target: str, alias: str) -> Line:
         check = ssh.reach(self._run, alias)
         return Line(target, None, check.ok,
-                    f"ssh {alias} works" if check.ok else f"ssh {alias} failed: {check.reason}")
+                    f"ssh {alias} works" if check.ok else f"ssh {alias} failed: {check.reason}",
+                    alias=alias)
 
     def _forget_block(self, alias: str, existed: bool) -> None:
         ssh_alias.remove_host(self._ssh_config, alias)

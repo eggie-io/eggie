@@ -122,11 +122,12 @@ def test_the_instructions_name_commands_and_scripts_that_exist():
     for script in ("install.ps1", "install.sh"):
         assert (FOLDER / script).is_file()
         assert f"https://eggie.io/{script}" in text
-    from typer.testing import CliRunner
+    import inspect
 
     import host.cli as cli
     for agent in ("claude", "codex", "cursor"):
         assert f"eggie agent connect {agent}" in text
-    help_text = CliRunner().invoke(cli.app, ["agent", "connect", "--help"]).output
+    # The signature, not --help: CI draws the help with colour codes inside the flags.
+    params = inspect.signature(cli.agent_connect).parameters
     for flag in ("--kitchen", "--remove"):
-        assert flag in text and flag in help_text
+        assert flag in text and flag.lstrip("-") in params

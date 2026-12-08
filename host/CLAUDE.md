@@ -55,9 +55,10 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
   for a VM with no ssh host, its `shell_argv` (`codex_remote.py`) with the file writers in `providers/` (`ssh_alias`, `claude_ssh`,
   `codex_app`).
 - `cli.py` — the typer app (`eggie setup|doctor|vm|port|up|status|logs|down|destroy|uninstall|
-  connect|agent connect|selfcheck`). `agent connect <claude|codex|cursor>` is `connect` for one
-  agent and one place, ending with the app's own guide steps as plain text; it is what
-  `packaging/agent-ready/agent-ready.md` tells a coding agent to run. `setup` launches the desktop GUI; `--headless` bypasses it for a machine with no
+  connect|selfcheck`). `connect <claude|codex|cursor>` with one place (`--local` or one `--kitchen`)
+  ends with the app's own guide steps as plain text; it is what `https://eggie.io/agent-ready.md`
+  (in `eggie-landing`, with `install.ps1` and `install.sh`) tells a coding agent to run.
+  `setup` launches the desktop GUI; `--headless` bypasses it for a machine with no
   webview runtime. `selfcheck` is what the packaging scripts run against the frozen binary.
 - `desktop/` — the GUI; has its own CLAUDE.md (security-sensitive).
 

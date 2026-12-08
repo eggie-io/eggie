@@ -96,20 +96,14 @@ Ports: the API listens on `39099`, and all project and console traffic enters th
 ```bash
 eggie connect                    # both agents, every kitchen you own, and this computer's VM
 eggie connect --kitchen shop     # one kitchen (repeatable); --local for the VM only
-eggie connect --codex            # one agent; --claude for the other
+eggie connect codex              # one agent: claude, codex or cursor
 eggie connect --remove [...]     # undo, same selectors
 ```
 
-One agent, one place, followed by the clicks left in the agent's own app:
-
-```bash
-eggie agent connect claude                 # or codex, cursor: this computer's VM
-eggie agent connect cursor --kitchen shop  # a kitchen instead; --remove undoes
-```
-
-`cursor` sets up access only (the ssh host), which is all Cursor needs. This is the command
-[`packaging/agent-ready/agent-ready.md`](../packaging/agent-ready/agent-ready.md) tells a coding
-agent to run when a person asks it to install Eggie.
+`cursor` sets up access only (the ssh host), which is all Cursor needs. With one agent and one
+place (`eggie connect claude --local`) the command ends with the clicks left in the agent's own
+app. That is the form `https://eggie.io/agent-ready.md` tells a coding agent to run when a person
+asks it to install Eggie.
 
 For a kitchen it makes this computer's key (`~/.eggie/ssh/eggie_ed25519`, never `~/.ssh`), opens
 the web app to approve it, then writes a `Host eggie-<name>` block in `~/.ssh/config`, an

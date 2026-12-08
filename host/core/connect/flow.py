@@ -50,7 +50,7 @@ class Line:
     text: str
     # Nothing done and nothing wrong: an instance skipped when all were asked for.
     neutral: bool = False
-    # The ssh host a check line reached, for the steps `eggie agent connect` prints.
+    # The ssh host a check line reached, for the guide steps `eggie connect` prints.
     alias: str = field(default="", compare=False)
 
 

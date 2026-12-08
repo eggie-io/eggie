@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from enum import Enum
 
 import typer
 
@@ -289,43 +290,16 @@ def destroy(project_id: str):
         raise typer.Exit(code=1)
 
 
-@app.command()
-def connect(claude: bool = typer.Option(False, "--claude", help="Only Claude Code."),
-            codex: bool = typer.Option(False, "--codex", help="Only Codex."),
-            kitchen: list[str] = typer.Option(None, "--kitchen", metavar="NAME",
-                                              help="Only this kitchen; repeatable."),
-            local: bool = typer.Option(False, "--local", help="Only the VM on this computer."),
-            remove: bool = typer.Option(False, "--remove", help="Undo instead.")):
-    """Connect Claude Code and Codex to your kitchens and this computer's VM."""
-    agents = {name for name, on in (("claude", claude), ("codex", codex)) if on}
-    agents = agents or {"claude", "codex"}
-    instances = list(kitchen) if kitchen else ([] if local else None)
-    local = local or not kitchen
-    with _api_errors(), _vm_errors():
-        connector = _connector_factory(typer.echo)
-        lines = (connector.remove if remove else connector.connect)(agents, instances, local)
-    _print_lines(lines)
-    raise typer.Exit(code=0 if all(line.ok for line in lines) else 1)
+class _Agent(str, Enum):
+    claude = "claude"
+    codex = "codex"
+    cursor = "cursor"
 
 
-def _print_lines(lines) -> None:
-    for line in lines:
-        if not line.target:
-            typer.echo(line.text)
-            continue
-        mark = "\u2013" if line.neutral else "\u2713" if line.ok else "\u2717"
-        where = f"{line.target} \u00b7 {line.agent}" if line.agent else line.target
-        typer.echo(f"{mark} {where}: {line.text}")
+_AGENT_GUIDES = {_Agent.claude: "claude-code", _Agent.codex: "codex", _Agent.cursor: "cursor"}
 
 
-agent = typer.Typer(help="Connect a coding agent to Eggie.", no_args_is_help=True)
-app.add_typer(agent, name="agent")
-
-# The names a person (or the agent itself) types, and the guide each one reads.
-_AGENT_GUIDES = {"claude": "claude-code", "codex": "codex", "cursor": "cursor"}
-
-
-def _default_guide(agent_name: str, kind: str, ssh_host: str, kitchen: str) -> list[str]:
+def _default_guide(agent: _Agent, kind: str, ssh_host: str, kitchen: str) -> list[str]:
     """The app's own guide for this agent, as plain lines: what the person
     does in the agent's app once Eggie's side is connected."""
     import html
@@ -334,7 +308,7 @@ def _default_guide(agent_name: str, kind: str, ssh_host: str, kitchen: str) -> l
     from host.desktop.__main__ import ui_dir
     from host.desktop.agents import load, render_steps
 
-    manifest = next(m for m in load(ui_dir()) if m.id == _AGENT_GUIDES[agent_name])
+    manifest = next(m for m in load(ui_dir()) if m.id == _AGENT_GUIDES[agent])
     steps = render_steps(manifest, _provider().guide_os, kind, ssh_host, kitchen)
     lines = []
     for step in steps:
@@ -347,48 +321,52 @@ def _default_guide(agent_name: str, kind: str, ssh_host: str, kitchen: str) -> l
 _guide_factory = _default_guide  # tests override this
 
 
-@agent.command("connect")
-def agent_connect(
-        name: str = typer.Argument(..., metavar="claude|codex|cursor",
-                                   help="The coding agent to connect."),
-        kitchen: str = typer.Option(None, "--kitchen", metavar="NAME",
-                                    help="A cloud kitchen instead of this computer's VM."),
-        remove: bool = typer.Option(False, "--remove", help="Undo instead.")):
-    """Connect one coding agent to this computer's VM, or to a kitchen.
+@app.command()
+def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
+                                           help="Only this agent. cursor: access only."),
+            kitchen: list[str] = typer.Option(None, "--kitchen", metavar="NAME",
+                                              help="Only this kitchen; repeatable."),
+            local: bool = typer.Option(False, "--local", help="Only the VM on this computer."),
+            remove: bool = typer.Option(False, "--remove", help="Undo instead.")):
+    """Connect Claude Code and Codex to your kitchens and this computer's VM.
 
-    Prints what Eggie did, then the steps left to do in the agent's own app.
-    Written to be run by a coding agent for its user: it never asks a
-    question, and a sign-in or an approval opens in the browser."""
-    name = name.lower()
-    if name not in _AGENT_GUIDES:
-        typer.echo(f"'{name}' is not an agent Eggie connects. "
-                   f"Use one of: {', '.join(_AGENT_GUIDES)}.", err=True)
-        raise typer.Exit(code=2)
-    # Cursor has no entry of its own: it needs only the way in.
-    agents = set() if name == "cursor" else {name}
+    With one agent and one place (--local, or a single --kitchen) it ends with
+    the steps left in the agent's own app. It never asks a question: a sign-in
+    or an approval opens in the browser."""
+    if agent is None:
+        agents = {"claude", "codex"}
+    else:
+        # Cursor has no entry of its own: it needs only the way in.
+        agents = set() if agent is _Agent.cursor else {agent.value}
+    kitchens = list(kitchen or [])
+    vm_named = local
     with _api_errors(), _vm_errors():
-        if not kitchen and not remove and not _provider().exists():
+        # Without a VM the Windows half has nothing to check and would report success.
+        if vm_named and not remove and not _provider().exists():
             typer.echo("Eggie is not set up on this computer yet. "
-                       "Run `eggie setup --headless` first.", err=True)
+                       "Open the Eggie app and let it finish setting up.", err=True)
             raise typer.Exit(code=1)
         connector = _connector_factory(typer.echo)
         lines = (connector.remove if remove else connector.connect)(
-            agents, [kitchen] if kitchen else [], not kitchen)
-    _print_lines(lines)
+            agents, kitchens if kitchens or vm_named else None, vm_named or not kitchens)
+    for line in lines:
+        if not line.target:
+            typer.echo(line.text)
+            continue
+        mark = "\u2013" if line.neutral else "\u2713" if line.ok else "\u2717"
+        where = f"{line.target} \u00b7 {line.agent}" if line.agent else line.target
+        typer.echo(f"{mark} {where}: {line.text}")
     if not all(line.ok for line in lines):
         raise typer.Exit(code=1)
-    if remove:
+    if agent is None or remove or len(kitchens) + vm_named != 1:
         return
     reached = next((line for line in lines if line.alias), None)
-    if kitchen and reached is None:
-        # A kitchen that is stopped, or not this person's: its line said why.
-        raise typer.Exit(code=1)
-    ssh_host = reached.alias if reached else ""
-    title = reached.target if kitchen else ""
+    steps = _guide_factory(agent, "local" if vm_named else "cloud",
+                           reached.alias if reached else "",
+                           reached.target if reached and kitchens else "")
     typer.echo("\nConnected. What is left is done in the agent's app; "
                "give the person these steps:")
-    for number, step in enumerate(
-            _guide_factory(name, "cloud" if kitchen else "local", ssh_host, title), 1):
+    for number, step in enumerate(steps, 1):
         typer.echo(f"{number}. {step}")
 
 

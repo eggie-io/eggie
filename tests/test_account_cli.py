@@ -108,23 +108,64 @@ def test_login_says_in_one_line_that_the_service_is_out_of_reach(monkeypatch, tm
     assert opened == []
 
 
-@pytest.mark.parametrize("link, handed", [(URL, [URL]), ("file:///c:/x.exe", [])])
-def test_login_hands_the_browser_only_a_web_address(monkeypatch, tmp_path, link, handed):
+def test_login_that_is_never_finished_ends_when_the_code_runs_out(monkeypatch, tmp_path):
+    now = [1000.0]
+    service = Service(**{
+        "POST /v1/auth/device/code": [CODE],
+        "POST /v1/auth/device/token": [ApiError("authorization_pending", "wait", 400)]})
+    account = CloudAccount(tmp_path / "account.json", call=service, clock=lambda: now[0],
+                           sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+    monkeypatch.setattr(cli, "_cloud_factory", lambda: (account, CloudClient(account, service)))
+    monkeypatch.setattr(cli, "_open_url", lambda url: None)
+    result = runner.invoke(cli.app, ["login"])
+    assert result.exit_code == 1
+    assert "Run eggie login again" in result.output
+    assert now[0] == 1000.0 + CODE["expires_in"]
+
+
+def test_login_ends_signed_in_when_the_app_finishes_its_own_sign_in_first(monkeypatch, tmp_path):
+    path = tmp_path / "account.json"
+    service = Service(**{"POST /v1/auth/device/code": [CODE]})
+    account = CloudAccount(path, call=service, sleep=lambda seconds: signed_in_file(path))
+    monkeypatch.setattr(cli, "_cloud_factory", lambda: (account, CloudClient(account, service)))
+    monkeypatch.setattr(cli, "_open_url", lambda url: None)
+    result = runner.invoke(cli.app, ["login"])
+    assert result.exit_code == 0
+    assert "Signed in as ihor@eggie.io." in result.output
+
+
+def test_login_keeps_the_session_when_the_service_cannot_be_asked(monkeypatch, tmp_path):
+    signed_in_file(tmp_path / "account.json")
+    service = Service(**{"GET /v1/identity/me": [
+        ApiUnavailableError("could not reach the Eggie service (timed out)")]})
+    result, opened, path = run(monkeypatch, tmp_path, service, ["login"])
+    assert result.exit_code == 1
+    assert result.output.strip() == "could not reach the Eggie service (timed out)"
+    assert opened == [] and path.exists()
+
+
+def test_login_hands_the_browser_only_a_web_address(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr("webbrowser.open", seen.append)
     service = Service(**{
-        "POST /v1/auth/device/code": [{**CODE, "verification_uri_complete": link}],
+        "POST /v1/auth/device/code": [CODE, {**CODE, "verification_uri_complete": "file:///c:/x"}],
         "POST /v1/auth/device/token": [ApiError("expired_token", "late", 400)]})
-    account = CloudAccount(tmp_path / "account.json", call=service, sleep=lambda seconds: None)
-    monkeypatch.setattr(cli, "_cloud_factory", lambda: (account, CloudClient(account, service)))
-    runner.invoke(cli.app, ["login"])
-    assert seen == handed
+    outputs = []
+    for _ in range(2):
+        account = CloudAccount(tmp_path / "account.json", call=service,
+                               sleep=lambda seconds: None)
+        monkeypatch.setattr(cli, "_cloud_factory",
+                            lambda: (account, CloudClient(account, service)))
+        outputs.append(runner.invoke(cli.app, ["login"]))
+    assert seen == [URL]
+    assert outputs[1].exit_code == 1 and "not a web address" in outputs[1].output
+    assert service.calls.count("POST /v1/auth/device/token") == 1
 
 
 def test_kitchens_lists_name_status_owner_and_title(monkeypatch, tmp_path):
     signed_in_file(tmp_path / "account.json")
     service = Service(**{"GET /v1/instances": [[
-        {"id": "1", "name": "shop", "display_name": "My  shop\nkitchen", "status": "running",
+        {"id": "1", "name": "shop", "display_name": "My  shop\n\x1b]0;x\x07kitchen\u202e", "status": "running",
          "is_owner": True},
         {"id": "2", "name": "team-blog", "display_name": "", "status": "stopped",
          "is_owner": False}]]})
@@ -132,7 +173,7 @@ def test_kitchens_lists_name_status_owner_and_title(monkeypatch, tmp_path):
     assert result.exit_code == 0
     assert result.output.splitlines() == [
         "NAME       STATUS   OWNER  TITLE",
-        "shop       running  you    My shop kitchen",
+        "shop       running  you    My shop ]0;xkitchen",
         "team-blog  stopped  other",
     ]
 

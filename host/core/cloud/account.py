@@ -136,9 +136,16 @@ class CloudAccount:
             if sign_in is None:
                 return "expired"
             self._sleep(sign_in.interval)
+            if self.signed_in:
+                # The app finished its own sign-in on this file first.
+                self._pending = None
+                return "signed_in"
             outcome = self.poll_once()
             if outcome != "pending":
                 return outcome
+
+    def drop_pending(self) -> None:
+        self._pending = None
 
     def access_token(self) -> str:
         data = self._read()

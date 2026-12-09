@@ -32,8 +32,8 @@ _client_factory = _default_client  # tests override this
 def _default_cloud():
     """(CloudAccount, CloudClient) on the file the desktop app signs in to."""
     from host.core.cloud.client import default_cloud
-    from host.providers import default_install_dir
-    return default_cloud(default_install_dir().parent / "account.json")
+    from host.providers import account_path
+    return default_cloud(account_path())
 
 
 _cloud_factory = _default_cloud  # tests override this
@@ -327,6 +327,10 @@ def login():
             email = user.get("email")
             typer.echo(f"Already signed in as {email}." if email else "Already signed in.")
             return
+    if not sign_in.url.lower().startswith(("https://", "http://")):
+        typer.echo("Eggie answered with a sign-in link that is not a web address; "
+                   "nothing was opened.", err=True)
+        raise typer.Exit(code=1)
     typer.echo(f"Sign in to Eggie in the browser page that just opened. "
                f"It shows the code {sign_in.user_code}: {sign_in.url}")
     _open_url(sign_in.url)
@@ -351,7 +355,9 @@ def kitchens():
         return
 
     def cell(value) -> str:
-        return " ".join(str(value or "").split())
+        # A title is someone's free text: no escape codes or direction marks reach the terminal.
+        return " ".join("".join(ch for ch in str(value or "")
+                                if ch.isprintable() or ch.isspace()).split())
 
     table = [("NAME", "STATUS", "OWNER", "TITLE")] + [
         (cell(r.get("name")), cell(r.get("status")) or "unknown",

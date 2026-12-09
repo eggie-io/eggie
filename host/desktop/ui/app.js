@@ -368,6 +368,8 @@ function restoreScreen() {
   clearBusy();
   root.replaceChildren(stash.nodes);
   root.dataset.screen = stash.screen;
+  // Parking the screen stopped its timers.
+  if (stash.screen === 'account' || stash.screen === 'account:waiting') watchForSignIn();
   stash = null;
   return true;
 }
@@ -525,14 +527,21 @@ const SIGN_IN_ENDED = {
   denied: 'The sign-in was denied in the browser.',
 };
 
+// The push and the watcher can both report one sign-in: once per drawn screen.
+let signedInAt = -1;
+
+function onSignedIn() {
+  if (signedInAt === screenGeneration) return;
+  signedInAt = screenGeneration;
+  signIn = null;
+  refresh();
+}
+
 // `eggie login` in a terminal signs this window in too; nothing is pushed for it.
 function watchForSignIn() {
-  let found = false;
+  const generation = screenGeneration;
   whileShowing(3000, async () => {
-    if (found || !(await api().signed_in())) return;
-    found = true;
-    signIn = null;
-    refresh();
+    if (await api().signed_in() && generation === screenGeneration) onSignedIn();
   });
 }
 
@@ -624,7 +633,7 @@ window.eggie.handlers.account = (event) => {
     stash = null;
     return;
   }
-  if (event.type === 'signed_in') return refresh();
+  if (event.type === 'signed_in') return onSignedIn();
   showAccount(SIGN_IN_ENDED[event.type] || '');
 };
 

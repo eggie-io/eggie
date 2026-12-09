@@ -88,6 +88,7 @@ class DesktopApi:
         self._checkout: dict | None = None
         self._poller: threading.Thread | None = None
         self._sign_in_lock = threading.Lock()
+        self._poll_lock = threading.Lock()
         self._declared = False
         self._app_update_fn = app_update_fn or self._default_app_update
         self._quit_app = quit_app or self._default_quit
@@ -415,7 +416,15 @@ class DesktopApi:
 
     def signed_in(self) -> bool:
         """`eggie login` signs in on the same file; the account screens watch for it."""
-        return bool(self._account and self._account.signed_in)
+        if self._account is None:
+            return False
+        # Never between the poller's file write and its flags, or Home draws without them.
+        with self._poll_lock:
+            found = self._account.signed_in
+            if found:
+                # The window's own code would keep polling and could sign in a second device.
+                self._account.drop_pending()
+        return found
 
     def start_sign_in(self, mode: str) -> dict:
         if self._account is None or mode not in ("create", "existing"):
@@ -456,18 +465,19 @@ class DesktopApi:
                     self._poller = None
                     return
             self._sleep(sign_in.interval)
-            try:
-                outcome = self._account.poll_once()
-            except Exception:
-                # A transient failure must not leave the account screen waiting forever.
-                log.warning("sign-in poll failed", exc_info=True)
-                continue
-            if outcome == "pending":
-                continue
-            if outcome == "signed_in":
-                self._kitchens, self._kitchens_error = None, ""
-                self._just_signed_in = True
-                self._events.send("signup_completed", {"method": self._sign_in_method})
+            with self._poll_lock:
+                try:
+                    outcome = self._account.poll_once()
+                except Exception:
+                    # A transient failure must not leave the account screen waiting forever.
+                    log.warning("sign-in poll failed", exc_info=True)
+                    continue
+                if outcome == "pending":
+                    continue
+                if outcome == "signed_in":
+                    self._kitchens, self._kitchens_error = None, ""
+                    self._just_signed_in = True
+                    self._events.send("signup_completed", {"method": self._sign_in_method})
             self._push({"kind": "account", "type": outcome})
 
     def place_chosen(self, place: str) -> None:

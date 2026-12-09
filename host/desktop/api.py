@@ -89,6 +89,7 @@ class DesktopApi:
         self._poller: threading.Thread | None = None
         self._sign_in_lock = threading.Lock()
         self._poll_lock = threading.Lock()
+        self._own_setup = False
         self._declared = False
         self._app_update_fn = app_update_fn or self._default_app_update
         self._quit_app = quit_app or self._default_quit
@@ -153,6 +154,12 @@ class DesktopApi:
         import webview
         webview.windows[0].destroy()
 
+    def _setup_elsewhere(self) -> bool:
+        """`eggie setup --headless` is setting this computer up, not this window."""
+        from host.core.install import setup_running
+
+        return not self._own_setup and setup_running(self._install_dir_factory().parent)
+
     # --- what to draw -------------------------------------------------
 
     def home(self) -> dict:
@@ -176,7 +183,8 @@ class DesktopApi:
         resumed = getattr(self, "resumed", False)
         self.resumed = False
         signed_in = self._account is None or self._account.signed_in
-        screen = screen_for(signed_in=signed_in,
+        setting_up = self._setup_elsewhere()
+        screen = screen_for(signed_in=signed_in, setting_up=setting_up,
                             pending_sign_in=bool(self._account and self._account.pending),
                             kitchens=[] if self._account is None else self._kitchens,
                             kitchens_error=self._kitchens_error,
@@ -185,8 +193,10 @@ class DesktopApi:
                             just_signed_in=self._just_signed_in,
                             update_tried=self._runtime_update_tried,
                             linked=self.linked)
-        local = local_card(route, state)
-        repair = local_repair(route, self._runtime_update_error, readiness.problem)
+        # Half-way through that setup the VM looks broken; its buttons would stop it.
+        local = "setting_up" if setting_up else local_card(route, state)
+        repair = None if setting_up else local_repair(
+            route, self._runtime_update_error, readiness.problem)
         if signed_in and screen.action != "load_kitchens":
             # Held until the kitchen list is in, or the first load would eat it.
             self._just_signed_in = False
@@ -661,14 +671,20 @@ class DesktopApi:
         # A fresh list per run: the steps close over provider state
         # (provider.rootfs is assigned while the list is built), so re-running
         # a list built for an earlier run installs against stale bindings.
+        if self._setup_elsewhere():
+            return {"busy": True}
         steps = self._steps_factory()
 
         def work(emit):
             try:
                 with setup_lock(self._install_dir_factory().parent):
-                    return install(emit)
+                    self._own_setup = True
+                    try:
+                        return install(emit)
+                    finally:
+                        self._own_setup = False
             except SetupRunning as e:
-                # `eggie setup --headless`, run by a coding agent, got there first.
+                # `eggie setup --headless` started between the look above and here.
                 emit(progress_event(Progress(steps[0].name, "failed", str(e))))
                 return terminal_event(InstallError(steps[0].name, str(e)))
 
@@ -909,7 +925,8 @@ class DesktopApi:
         return {"ok": True, "error": ""}
 
     def quit(self, force: bool) -> dict:
-        if self.jobs.running() and not force and not self._quitting:
+        if ((self.jobs.running() or self._setup_elsewhere())
+                and not force and not self._quitting):
             return {"confirm": True}
         if not self._quitting:
             self._quitting = True

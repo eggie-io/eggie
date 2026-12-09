@@ -171,6 +171,8 @@ function reportPlace(place) {
 ACTIONS['start-install'] = async (node, data) => {
   reportPlace('computer');
   const started = await api().start_install();
+  // `eggie setup --headless` is already at it: Home shows that.
+  if (started.busy) return refresh();
   rowsByName = {};
   show('install:running', Object.assign({ counter: '' }, data));
   const list = document.querySelector('[data-rows]');
@@ -948,7 +950,7 @@ function localCard(local, home) {
     repair: Boolean(localRepair), restart: failed && !localRepair,
   };
   // This computer can always be picked; 3a says when it can't take an agent yet.
-  return withAgents('local', data, 'local', local.agents || [], true);
+  return withAgents('local', data, 'local', local.agents || [], local.state !== 'setting_up');
 }
 
 ACTIONS['open-repair'] = () => {

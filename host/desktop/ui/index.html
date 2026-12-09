@@ -216,6 +216,7 @@
       <span class="kcard-pan" aria-hidden="true">
         <span class="pan pan-hot" data-when="running"><span class="pan-white"></span></span>
         <span class="pan pan-asleep" data-when="stopped"></span>
+        <span class="pan pan-asleep" data-when="setting_up"></span>
         <span class="pan pan-burnt" data-when="failed"><span class="pan-flag"><span class="ic ic-alert-triangle"></span></span></span>
       </span>
       <div class="kcard-text">
@@ -223,10 +224,12 @@
           <span class="kcard-title">This computer</span>
           <span class="badge badge-running" data-when="running"><span class="ic ic-check-circle" aria-hidden="true"></span>Running</span>
           <span class="badge badge-cold" data-when="stopped">Stopped</span>
+          <span class="badge badge-cold" data-when="setting_up">Setting up</span>
           <span class="badge badge-bad" data-when="failed"><span class="ic ic-x-circle" aria-hidden="true"></span>Didn’t start</span>
         </div>
         <span class="kcard-line kcard-mono" data-when="running">Ubuntu 24.04</span>
         <span class="kcard-line" data-when="stopped">The pan is cold. Everything is saved and waiting.</span>
+        <span class="kcard-line" data-when="setting_up">Eggie is being set up on this computer. It takes 10 to 20 minutes.</span>
         <span class="kcard-line" data-when="failed">It stopped while warming up. Your projects are safe.</span>
       </div>
       <div class="kcard-actions">

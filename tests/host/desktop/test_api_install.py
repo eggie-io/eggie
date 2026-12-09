@@ -53,20 +53,24 @@ def test_a_failing_step_ends_in_failed_carrying_its_action(tmp_path):
     assert pushed[-1]["action"] == "Try again later."
 
 
-def test_an_install_started_while_the_cli_sets_up_ends_in_failed_and_runs_nothing(tmp_path):
+def test_while_the_cli_sets_up_the_window_starts_nothing_and_offers_nothing(tmp_path):
     from host.core.install import setup_lock
 
-    ran, pushed = [], []
-    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=pushed.append,
-                     probe_fn=lambda provider: Readiness(),
+    ran = []
+    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=lambda e: None,
+                     probe_fn=lambda provider: Readiness(vm_exists=True, vm_reachable=True),
                      steps_factory=lambda: [Step("preflight", lambda: ran.append(1))],
                      install_dir_factory=lambda: tmp_path / "vm")
     with setup_lock(tmp_path):
-        api.start_install()
-        _drain(api)
-    assert pushed[-1]["type"] == "failed"
-    assert "already running" in pushed[-1]["message"]
+        assert api.start_install() == {"busy": True}
+        home = api.home()
+        asks = api.quit(False)
+    # Half-way, the VM reads as broken: its Try again would stop it under the setup.
+    assert [(c["state"], c["repair"]) for c in home["home"]["cards"]] == [("setting_up", "")]
+    assert home["screen"] == "home" and home["action"] == ""
+    assert asks == {"confirm": True}
     assert ran == []
+    assert api.home()["home"]["cards"][0]["state"] == "failed"
 
 
 def test_the_steps_factory_is_called_per_run_not_once(tmp_path):

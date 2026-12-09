@@ -151,11 +151,14 @@ def test_headless_setup_stands_back_while_another_setup_runs(provisionable):
     from host.core.install import setup_lock
     from host.providers import default_install_dir
 
+    events = Events()
+    provisionable.setattr(cli, "_events_factory", lambda: events)
     with setup_lock(default_install_dir().parent):
         result = runner.invoke(cli.app, ["setup", "--headless"])
     assert result.exit_code == 3
     assert "Setup is already running" in result.stdout
     assert "[running]" not in result.stdout
+    assert events.sent == []
     assert runner.invoke(cli.app, ["setup", "--headless"]).exit_code == 0
 
 

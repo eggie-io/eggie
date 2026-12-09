@@ -167,3 +167,19 @@ def test_a_lock_left_by_a_killed_setup_stops_counting(tmp_path):
     with setup_lock(tmp_path, clock=lambda: 1000.0 + 31):
         assert left.exists()
     assert not left.exists()
+
+
+def test_a_running_setup_keeps_its_lock_fresh(tmp_path, monkeypatch):
+    import os
+    import time
+
+    import host.core.install as install_mod
+
+    monkeypatch.setattr(install_mod, "_LOCK_BEAT", 0.01)
+    lock = tmp_path / install_mod.SETUP_LOCK
+    with install_mod.setup_lock(tmp_path):
+        os.utime(lock, (1000.0, 1000.0))
+        deadline = time.monotonic() + 5
+        while lock.stat().st_mtime == 1000.0 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert install_mod.setup_running(tmp_path)

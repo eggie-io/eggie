@@ -127,6 +127,21 @@ class SetupRunning(RuntimeError):
                          "Wait for it to finish.")
 
 
+def setup_running(root: Path, *, clock=time.time) -> bool:
+    try:
+        return clock() - (Path(root) / SETUP_LOCK).stat().st_mtime < _LOCK_STALE
+    except OSError:
+        return False
+
+
+def _remove(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # A scanner holding the file open: it goes stale by itself.
+        pass
+
+
 @contextmanager
 def setup_lock(root: Path, *, clock=time.time):
     """One setup at a time, the window's or `eggie setup --headless`. The file
@@ -138,13 +153,9 @@ def setup_lock(root: Path, *, clock=time.time):
             os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
             break
         except FileExistsError:
-            try:
-                fresh = clock() - path.stat().st_mtime < _LOCK_STALE
-            except OSError:
-                continue
-            if fresh:
+            if setup_running(root, clock=clock):
                 raise SetupRunning() from None
-            path.unlink(missing_ok=True)
+            _remove(path)
     else:
         raise SetupRunning()
     stop = threading.Event()
@@ -161,7 +172,7 @@ def setup_lock(root: Path, *, clock=time.time):
         yield
     finally:
         stop.set()
-        path.unlink(missing_ok=True)
+        _remove(path)
 
 
 def run_install(steps: list[Step], state: InstallState,

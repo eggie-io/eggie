@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -111,6 +114,65 @@ class InstallError(RuntimeError):
         self.step = step
         self.message = message
         self.action = action
+
+
+SETUP_LOCK = "setup.lock"
+_LOCK_BEAT = 5.0
+_LOCK_STALE = 30.0
+
+
+class SetupRunning(RuntimeError):
+    def __init__(self):
+        super().__init__("Setup is already running on this computer. "
+                         "Wait for it to finish.")
+
+
+def setup_running(root: Path, *, clock=time.time) -> bool:
+    try:
+        return clock() - (Path(root) / SETUP_LOCK).stat().st_mtime < _LOCK_STALE
+    except OSError:
+        return False
+
+
+def _remove(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # A scanner holding the file open: it goes stale by itself.
+        pass
+
+
+@contextmanager
+def setup_lock(root: Path, *, clock=time.time):
+    """One setup at a time, the window's or `eggie setup --headless`. The file
+    is re-stamped while its setup runs, so one a killed process left stops counting."""
+    path = Path(root) / SETUP_LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            if setup_running(root, clock=clock):
+                raise SetupRunning() from None
+            _remove(path)
+    else:
+        raise SetupRunning()
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(_LOCK_BEAT):
+            try:
+                os.utime(path)
+            except OSError:
+                pass
+
+    threading.Thread(target=beat, daemon=True, name="eggie-setup-lock").start()
+    try:
+        yield
+    finally:
+        stop.set()
+        _remove(path)
 
 
 def run_install(steps: list[Step], state: InstallState,

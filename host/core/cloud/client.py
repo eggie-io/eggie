@@ -82,6 +82,9 @@ class CloudClient:
         # dead refresh token signs out, inside renew().
         return self._call(method, f"/v1{path}", body, self._account.renew(token))
 
+    def me(self) -> dict:
+        return self._send("GET", "/identity/me")
+
     def instances(self) -> list[dict]:
         out = self._send("GET", "/instances")
         return out if isinstance(out, list) else out.get("instances", [])

@@ -43,6 +43,9 @@ class FakeAccount:
     def sign_out(self):
         self.signed_in = False
 
+    def drop_pending(self):
+        self.pending = None
+
 
 class FakeClient:
     def __init__(self, *results):
@@ -103,6 +106,18 @@ def test_approved_sign_in_keeps_the_method_that_started_it(tmp_path, events):
     account.outcomes.append("signed_in")
     _wait_for(pushed)
     assert events.sent(at_least=2)[-1] == ("signup_completed", {"method": "new"})
+
+
+def test_a_sign_in_from_the_terminal_ends_the_windows_own_code(tmp_path):
+    pushed = []
+    account = FakeAccount(signed_in=False, outcomes=[])
+    api = _api(tmp_path, account, pushed=pushed)
+    api.start_sign_in("existing")
+    assert api.signed_in() is False and account.pending is not None
+    account.signed_in = True
+    assert api.signed_in() is True
+    # Left pending, the page still open in the browser could sign in a second device.
+    assert account.pending is None and pushed == []
 
 
 def test_denied_sign_in_is_not_reported_as_completed(tmp_path, events):

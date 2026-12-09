@@ -65,6 +65,14 @@ def test_register_resume_writes_a_self_deleting_runonce_value():
                         r'"C:\Apps\Eggie\eggie.exe" setup --resume')]
 
 
+def test_a_restart_asked_for_from_the_console_build_reopens_the_window(tmp_path):
+    (tmp_path / "eggie-app.exe").write_bytes(b"")
+    written = []
+    provider = make(registry_writer=lambda key, name, value: written.append(value))
+    provider.register_resume(str(tmp_path / "eggie.exe"))
+    assert written == [f'"{tmp_path / "eggie-app.exe"}" setup --resume']
+
+
 def test_image_selection_follows_architecture():
     assert "amd64" in make(arch="amd64").image().url
     assert "arm64" in make(arch="arm64").image().url

@@ -16,6 +16,11 @@ def default_install_dir() -> Path:
     return default_data_root() / "vm"
 
 
+def account_path() -> Path:
+    """The Eggie account the desktop app and `eggie login` both sign in to."""
+    return default_install_dir().parent / "account.json"
+
+
 def get_desktop():
     """The platform the window lives on, as distinct from the VM it drives."""
     if sys.platform == "win32":

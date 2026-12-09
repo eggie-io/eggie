@@ -171,6 +171,8 @@ function reportPlace(place) {
 ACTIONS['start-install'] = async (node, data) => {
   reportPlace('computer');
   const started = await api().start_install();
+  // `eggie setup --headless` is already at it: Home shows that.
+  if (started.busy) return refresh();
   rowsByName = {};
   show('install:running', Object.assign({ counter: '' }, data));
   const list = document.querySelector('[data-rows]');
@@ -368,6 +370,8 @@ function restoreScreen() {
   clearBusy();
   root.replaceChildren(stash.nodes);
   root.dataset.screen = stash.screen;
+  // Parking the screen stopped its timers.
+  if (stash.screen === 'account' || stash.screen === 'account:waiting') watchForSignIn();
   stash = null;
   return true;
 }
@@ -525,9 +529,28 @@ const SIGN_IN_ENDED = {
   denied: 'The sign-in was denied in the browser.',
 };
 
+// The push and the watcher can both report one sign-in: once per drawn screen.
+let signedInAt = -1;
+
+function onSignedIn() {
+  if (signedInAt === screenGeneration) return;
+  signedInAt = screenGeneration;
+  signIn = null;
+  refresh();
+}
+
+// `eggie login` in a terminal signs this window in too; nothing is pushed for it.
+function watchForSignIn() {
+  const generation = screenGeneration;
+  whileShowing(3000, async () => {
+    if (await api().signed_in() && generation === screenGeneration) onSignedIn();
+  });
+}
+
 function showAccount(reason) {
   show('account', { reason });
   api().account_screen_shown();
+  watchForSignIn();
 }
 
 async function beginSignIn(mode, openPage) {
@@ -558,6 +581,7 @@ function showWaiting() {
   whileShowing(15000, () => {
     document.querySelector('[data-field="minutes"]').textContent = minutesLeft();
   });
+  watchForSignIn();
 }
 
 // Whole modules only, or the code blurs on a fractional device pixel ratio.
@@ -611,7 +635,7 @@ window.eggie.handlers.account = (event) => {
     stash = null;
     return;
   }
-  if (event.type === 'signed_in') return refresh();
+  if (event.type === 'signed_in') return onSignedIn();
   showAccount(SIGN_IN_ENDED[event.type] || '');
 };
 
@@ -926,7 +950,7 @@ function localCard(local, home) {
     repair: Boolean(localRepair), restart: failed && !localRepair,
   };
   // This computer can always be picked; 3a says when it can't take an agent yet.
-  return withAgents('local', data, 'local', local.agents || [], true);
+  return withAgents('local', data, 'local', local.agents || [], local.state !== 'setting_up');
 }
 
 ACTIONS['open-repair'] = () => {

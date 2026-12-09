@@ -1,4 +1,7 @@
+import sys
+import time
 from contextlib import contextmanager
+from enum import Enum
 
 import typer
 
@@ -27,13 +30,35 @@ def _default_client():
 _client_factory = _default_client  # tests override this
 
 
-def _default_cloud_client():
+def _default_cloud():
+    """(CloudAccount, CloudClient) on the file the desktop app signs in to."""
     from host.core.cloud.client import default_cloud
-    from host.providers import default_install_dir
-    return default_cloud(default_install_dir().parent / "account.json")[1]
+    from host.providers import account_path
+    return default_cloud(account_path())
 
 
-_cloud_factory = _default_cloud_client  # tests override this
+_cloud_factory = _default_cloud  # tests override this
+
+
+def _default_open_url(url: str) -> None:
+    import webbrowser
+
+    from host.desktop.shell import web_links_only
+    web_links_only(webbrowser.open)(url)
+
+
+_open_url = _default_open_url  # tests override this
+_sleep = time.sleep  # tests override this
+
+
+def _default_events():
+    import os
+
+    from host.desktop.telemetry import make_sender
+    return make_sender(_desktop(), frozen=getattr(sys, "frozen", False), env=os.environ)
+
+
+_events_factory = _default_events  # tests override this
 
 
 def _client():
@@ -46,7 +71,7 @@ def _default_connector(say):
 
     from host.core.connect.flow import Connector
     provider = _provider()
-    return Connector(_cloud_factory, provider, home=Path.home(), env=os.environ,
+    return Connector(lambda: _cloud_factory()[1], provider, home=Path.home(), env=os.environ,
                      computer_name=provider.computer_name(), say=say)
 
 
@@ -60,10 +85,11 @@ def _api_errors():
     that says what went wrong."""
     from host.client import (ApiError, ApiUnavailableError, JobFailedError,
                              JobTimeoutError)
+    from host.core.cloud.account import NotSignedIn
     try:
         yield
     except (ApiError, ApiUnavailableError, JobFailedError,
-            JobTimeoutError) as e:
+            JobTimeoutError, NotSignedIn) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1)
 
@@ -83,6 +109,11 @@ def _vm_errors():
 @app.callback()
 def callback():
     """Eggie CLI."""
+    # Captured output on Windows is in the ANSI code page, which has no tick or
+    # middle dot: `eggie connect` run by a coding agent died on its first line.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
 
 
 @app.command()
@@ -290,20 +321,126 @@ def destroy(project_id: str):
 
 
 @app.command()
-def connect(claude: bool = typer.Option(False, "--claude", help="Only Claude Code."),
-            codex: bool = typer.Option(False, "--codex", help="Only Codex."),
+def login():
+    """Sign in to your Eggie account in the browser.
+
+    The Eggie app and this command share one sign-in. It never asks for
+    anything here: the page opens by itself and this waits until it is done."""
+    from host.core.cloud.account import NotSignedIn
+
+    account, cloud = _cloud_factory()
+    with _api_errors():
+        try:
+            # Asked, not read from the file: a session ended from the web app still has one.
+            user = cloud.me().get("user") or {}
+        except NotSignedIn:
+            sign_in = account.start()
+        else:
+            email = user.get("email")
+            typer.echo(f"Already signed in as {email}." if email else "Already signed in.")
+            return
+    if not sign_in.url.lower().startswith(("https://", "http://")):
+        typer.echo("Eggie answered with a sign-in link that is not a web address; "
+                   "nothing was opened.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Sign in to Eggie in the browser page that just opened. "
+               f"It shows the code {sign_in.user_code}: {sign_in.url}")
+    _open_url(sign_in.url)
+    outcome = account.wait()
+    if outcome == "signed_in":
+        typer.echo(f"Signed in as {account.email}." if account.email else "Signed in.")
+        return
+    typer.echo("The sign-in was denied in the browser." if outcome == "denied" else
+               "The sign-in page was not finished in time. Run eggie login again.", err=True)
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def kitchens():
+    """List the kitchens on your Eggie account: name, status, owner, title.
+
+    `eggie connect --kitchen NAME` takes a kitchen that is running and yours."""
+    with _api_errors():
+        rows = _cloud_factory()[1].instances()
+    if not rows:
+        typer.echo("No kitchens on this account.")
+        return
+
+    def cell(value) -> str:
+        # A title is someone's free text: no escape codes or direction marks reach the terminal.
+        return " ".join("".join(ch for ch in str(value or "")
+                                if ch.isprintable() or ch.isspace()).split())
+
+    table = [("NAME", "STATUS", "OWNER", "TITLE")] + [
+        (cell(r.get("name")), cell(r.get("status")) or "unknown",
+         "you" if r.get("is_owner") else "other", cell(r.get("display_name")))
+        for r in rows]
+    widths = [max(len(row[i]) for row in table) for i in range(3)]
+    for row in table:
+        typer.echo("  ".join([*(row[i].ljust(widths[i]) for i in range(3)), row[3]]).rstrip())
+
+
+class _Agent(str, Enum):
+    claude = "claude"
+    codex = "codex"
+    cursor = "cursor"
+
+
+_AGENT_GUIDES = {_Agent.claude: "claude-code", _Agent.codex: "codex", _Agent.cursor: "cursor"}
+
+
+def _default_guide(agent: _Agent, kind: str, ssh_host: str, kitchen: str) -> list[str]:
+    """The app's own guide for this agent, as plain lines: what the person
+    does in the agent's app once Eggie's side is connected."""
+    import html
+    import re
+
+    from host.desktop.__main__ import ui_dir
+    from host.desktop.agents import load, render_steps
+
+    manifest = next(m for m in load(ui_dir()) if m.id == _AGENT_GUIDES[agent])
+    steps = render_steps(manifest, _provider().guide_os, kind, ssh_host, kitchen)
+    lines = []
+    for step in steps:
+        body = re.sub(r"</(li|p)>|<br>", " ", step["body"])
+        body = " ".join(html.unescape(re.sub(r"<[^>]+>", "", body)).split())
+        lines.append(f"{step['title']}: {body}")
+    return lines
+
+
+_guide_factory = _default_guide  # tests override this
+
+
+@app.command()
+def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
+                                           help="Only this agent. cursor: access only."),
             kitchen: list[str] = typer.Option(None, "--kitchen", metavar="NAME",
                                               help="Only this kitchen; repeatable."),
             local: bool = typer.Option(False, "--local", help="Only the VM on this computer."),
             remove: bool = typer.Option(False, "--remove", help="Undo instead.")):
-    """Connect Claude Code and Codex to your kitchens and this computer's VM."""
-    agents = {name for name, on in (("claude", claude), ("codex", codex)) if on}
-    agents = agents or {"claude", "codex"}
-    instances = list(kitchen) if kitchen else ([] if local else None)
-    local = local or not kitchen
+    """Connect Claude Code and Codex to your kitchens and this computer's VM.
+
+    With one agent and one place (--local, or a single --kitchen) it ends with
+    the steps left in the agent's own app. It never asks a question: a sign-in
+    or an approval opens in the browser."""
+    if agent is None:
+        agents = {"claude", "codex"}
+    else:
+        # Cursor has no entry of its own: it needs only the way in.
+        agents = set() if agent is _Agent.cursor else {agent.value}
+    kitchens = list(dict.fromkeys(kitchen or []))
+    vm_named = local
+    with _vm_errors():
+        # Without a VM the Windows half has nothing to check and would report success.
+        vm_missing = vm_named and not remove and not _provider().exists()
+    if vm_missing:
+        typer.echo("Eggie is not set up on this computer yet. "
+                   "Open the Eggie app and let it finish setting up.", err=True)
+        raise typer.Exit(code=1)
     with _api_errors(), _vm_errors():
         connector = _connector_factory(typer.echo)
-        lines = (connector.remove if remove else connector.connect)(agents, instances, local)
+        lines = (connector.remove if remove else connector.connect)(
+            agents, kitchens if kitchens or vm_named else None, vm_named or not kitchens)
     for line in lines:
         if not line.target:
             typer.echo(line.text)
@@ -311,7 +448,25 @@ def connect(claude: bool = typer.Option(False, "--claude", help="Only Claude Cod
         mark = "\u2013" if line.neutral else "\u2713" if line.ok else "\u2717"
         where = f"{line.target} \u00b7 {line.agent}" if line.agent else line.target
         typer.echo(f"{mark} {where}: {line.text}")
-    raise typer.Exit(code=0 if all(line.ok for line in lines) else 1)
+    if not all(line.ok for line in lines):
+        raise typer.Exit(code=1)
+    if remove and not lines:
+        # Access alone has nothing of its own: the way in stays for setup and the other agents.
+        typer.echo("Nothing to undo.")
+    if agent is None or remove or len(kitchens) + vm_named != 1:
+        return
+    from host.core.connect.flow import LOCAL
+
+    reached = next((line for line in lines if line.alias), None)
+    if reached is None and not vm_named:
+        return
+    steps = _guide_factory(agent, "local" if vm_named else "cloud",
+                           reached.alias if reached else "",
+                           LOCAL if vm_named else reached.target)
+    typer.echo("\nConnected. What is left is done in the agent's app; "
+               "give the person these steps:")
+    for number, step in enumerate(steps, 1):
+        typer.echo(f"{number}. {step}")
 
 
 @app.command()
@@ -357,7 +512,11 @@ def setup(resume: bool = typer.Option(False, "--resume"),
                                   log_path=log_file(root), events=events,
                                   link=open_link))
 
+    from host.core.events import error_code
+    from host.core.install import SetupRunning, setup_lock
+
     steps = build_steps()
+    events = _events_factory()
     # A provider names its own step's words -- "Installing Lima 2.2.0" is
     # Lima's sentence, not the installer's (see Step.label) -- so headless
     # must use it too, the same way the window's step_label() does.
@@ -369,6 +528,8 @@ def setup(resume: bool = typer.Option(False, "--resume"),
     last_decile: dict[str, int] = {}
 
     def report(progress: Progress):
+        if progress.status == "done" and progress.step == "connect":
+            _sign_in_vm()
         label = labels.get(progress.step, progress.step)
         if progress.fraction is not None:
             decile = int(progress.fraction * 10)
@@ -383,22 +544,75 @@ def setup(resume: bool = typer.Option(False, "--resume"),
         if progress.message:
             typer.echo(progress.message)
 
+    def failed(step: str, e: Exception) -> None:
+        events.send("env_setup_step_failed", {"step": step, "error_code": error_code(e)})
+
     if resume:
         typer.echo(RESUME_NOTICE)
+    started = time.monotonic()
     try:
-        run_install(steps, state, report)
+        with setup_lock(root):
+            events.send("env_setup_started")
+            run_install(steps, state, report)
+    except SetupRunning as e:
+        typer.echo(str(e))
+        raise typer.Exit(code=3)
     except RebootRequired:
         typer.echo("\nRestart your computer. Setup will continue on its own "
                    "when you log back in.")
         raise typer.Exit(code=2)
     except DeadEnd as e:
+        failed("preflight", e)
         typer.echo(f"\nThis computer needs a change before setup can continue:\n\n{e}")
         raise typer.Exit(code=1)
     except InstallError as e:
+        failed(e.step, e)
         typer.echo(f"\nSetup failed during {e.step}:\n\n{e.message}")
         if e.action:
             typer.echo(f"\nWhat to do: {e.action}")
         raise typer.Exit(code=1)
+    finally:
+        events.flush()
+    events.send("env_setup_succeeded", {"duration_sec": int(time.monotonic() - started)})
+    events.flush()
+    _open_at_login_once(root)
+
+
+def _sign_in_vm() -> None:
+    """The VM's own Eggie account, when this computer is signed in: one Approve
+    click in the browser. Setup goes on whatever the answer."""
+    from host.desktop.vm_sign_in import sign_in_vm
+
+    not_signed_in = ("The VM is not signed in to your Eggie account yet. "
+                     "Setup goes on; sign in later in its console.")
+
+    def opened(url: str) -> None:
+        typer.echo(f"Press Approve in the browser page that just opened: {url}")
+        _open_url(url)
+
+    try:
+        if not _cloud_factory()[0].signed_in:
+            return
+        outcome = sign_in_vm(_client(), open_url=opened, sleep=_sleep,
+                             monotonic=time.monotonic)
+    except Exception as e:
+        typer.echo(f"{not_signed_in} ({e})")
+        return
+    if outcome != "signed_in":
+        typer.echo(not_signed_in)
+
+
+def _open_at_login_once(root) -> None:
+    from host.desktop.lifecycle import turn_on_autostart_once
+    from host.desktop.settings import Settings
+
+    try:
+        turn_on_autostart_once(
+            Settings(root / "settings.json"), available=getattr(sys, "frozen", False),
+            enable=lambda: _desktop().set_autostart(True, sys.executable))
+    except Exception as e:
+        # The VM is installed; an unsaved flag is not a failed setup.
+        typer.echo(f"Could not turn on open at login: {e}", err=True)
 
 
 @app.command()

@@ -94,11 +94,26 @@ Ports: the API listens on `39099`, and all project and console traffic enters th
 ## Connect Claude Code and Codex
 
 ```bash
+eggie login                      # sign in to your Eggie account in the browser
+eggie kitchens                   # your kitchens: name, status, owner, title
 eggie connect                    # both agents, every kitchen you own, and this computer's VM
 eggie connect --kitchen shop     # one kitchen (repeatable); --local for the VM only
-eggie connect --codex            # one agent; --claude for the other
+eggie connect codex              # one agent: claude, codex or cursor
 eggie connect --remove [...]     # undo, same selectors
 ```
+
+`eggie setup --headless` sets this computer's VM up from the terminal, the same steps as the
+window's "Set up on this computer". Exit code 2 means Windows must restart first (the Eggie
+window continues by itself after it), 3 that a setup is already running.
+
+`eggie login` and the Eggie app share one sign-in (`account.json`), so either one signs in both.
+It prints the sign-in link, opens it, and waits up to 10 minutes for the page to be finished.
+Kitchens need it; the VM on this computer does not.
+
+`cursor` sets up access only (the ssh host), which is all Cursor needs. With one agent and one
+place (`eggie connect claude --local`) the command ends with the clicks left in the agent's own
+app. That is the form `https://eggie.io/agent-ready.md` tells a coding agent to run when a person
+asks it to install Eggie.
 
 For a kitchen it makes this computer's key (`~/.eggie/ssh/eggie_ed25519`, never `~/.ssh`), opens
 the web app to approve it, then writes a `Host eggie-<name>` block in `~/.ssh/config`, an

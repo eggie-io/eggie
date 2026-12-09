@@ -218,7 +218,7 @@ def test_connect_without_sign_in_still_connects_this_computer(tmp_path, monkeypa
                               env={}, computer_name="pc", say=say))
     result = CliRunner().invoke(cli.app, ["connect", "codex"])
     assert result.exit_code == 1
-    assert "\u2717 Kitchens: Open the Eggie app and sign in first." in result.output
+    assert "\u2717 Kitchens: Not signed in to Eggie. Run: eggie login" in result.output
     assert provider.connected == ["codex"]
 
 

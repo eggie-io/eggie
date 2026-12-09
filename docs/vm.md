@@ -94,11 +94,17 @@ Ports: the API listens on `39099`, and all project and console traffic enters th
 ## Connect Claude Code and Codex
 
 ```bash
+eggie login                      # sign in to your Eggie account in the browser
+eggie kitchens                   # your kitchens: name, status, owner, title
 eggie connect                    # both agents, every kitchen you own, and this computer's VM
 eggie connect --kitchen shop     # one kitchen (repeatable); --local for the VM only
 eggie connect codex              # one agent: claude, codex or cursor
 eggie connect --remove [...]     # undo, same selectors
 ```
+
+`eggie login` and the Eggie app share one sign-in (`account.json`), so either one signs in both.
+It prints the sign-in link, opens it, and waits up to 10 minutes for the page to be finished.
+Kitchens need it; the VM on this computer does not.
 
 `cursor` sets up access only (the ssh host), which is all Cursor needs. With one agent and one
 place (`eggie connect claude --local`) the command ends with the clicks left in the agent's own

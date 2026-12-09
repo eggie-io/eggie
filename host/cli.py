@@ -29,13 +29,24 @@ def _default_client():
 _client_factory = _default_client  # tests override this
 
 
-def _default_cloud_client():
+def _default_cloud():
+    """(CloudAccount, CloudClient) on the file the desktop app signs in to."""
     from host.core.cloud.client import default_cloud
     from host.providers import default_install_dir
-    return default_cloud(default_install_dir().parent / "account.json")[1]
+    return default_cloud(default_install_dir().parent / "account.json")
 
 
-_cloud_factory = _default_cloud_client  # tests override this
+_cloud_factory = _default_cloud  # tests override this
+
+
+def _default_open_url(url: str) -> None:
+    import webbrowser
+
+    from host.desktop.shell import web_links_only
+    web_links_only(webbrowser.open)(url)
+
+
+_open_url = _default_open_url  # tests override this
 
 
 def _client():
@@ -48,7 +59,7 @@ def _default_connector(say):
 
     from host.core.connect.flow import Connector
     provider = _provider()
-    return Connector(_cloud_factory, provider, home=Path.home(), env=os.environ,
+    return Connector(lambda: _cloud_factory()[1], provider, home=Path.home(), env=os.environ,
                      computer_name=provider.computer_name(), say=say)
 
 
@@ -62,10 +73,11 @@ def _api_errors():
     that says what went wrong."""
     from host.client import (ApiError, ApiUnavailableError, JobFailedError,
                              JobTimeoutError)
+    from host.core.cloud.account import NotSignedIn
     try:
         yield
     except (ApiError, ApiUnavailableError, JobFailedError,
-            JobTimeoutError) as e:
+            JobTimeoutError, NotSignedIn) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1)
 
@@ -294,6 +306,60 @@ def destroy(project_id: str):
         typer.echo("Its containers may still be running in the VM: "
                    f"{result.get('detail', '').strip()}", err=True)
         raise typer.Exit(code=1)
+
+
+@app.command()
+def login():
+    """Sign in to your Eggie account in the browser.
+
+    The Eggie app and this command share one sign-in. It never asks for
+    anything here: the page opens by itself and this waits until it is done."""
+    from host.core.cloud.account import NotSignedIn
+
+    account, cloud = _cloud_factory()
+    with _api_errors():
+        try:
+            # Asked, not read from the file: a session ended from the web app still has one.
+            user = cloud.me().get("user") or {}
+        except NotSignedIn:
+            sign_in = account.start()
+        else:
+            email = user.get("email")
+            typer.echo(f"Already signed in as {email}." if email else "Already signed in.")
+            return
+    typer.echo(f"Sign in to Eggie in the browser page that just opened. "
+               f"It shows the code {sign_in.user_code}: {sign_in.url}")
+    _open_url(sign_in.url)
+    outcome = account.wait()
+    if outcome == "signed_in":
+        typer.echo(f"Signed in as {account.email}." if account.email else "Signed in.")
+        return
+    typer.echo("The sign-in was denied in the browser." if outcome == "denied" else
+               "The sign-in page was not finished in time. Run eggie login again.", err=True)
+    raise typer.Exit(code=1)
+
+
+@app.command()
+def kitchens():
+    """List the kitchens on your Eggie account: name, status, owner, title.
+
+    `eggie connect --kitchen NAME` takes a kitchen that is running and yours."""
+    with _api_errors():
+        rows = _cloud_factory()[1].instances()
+    if not rows:
+        typer.echo("No kitchens on this account.")
+        return
+
+    def cell(value) -> str:
+        return " ".join(str(value or "").split())
+
+    table = [("NAME", "STATUS", "OWNER", "TITLE")] + [
+        (cell(r.get("name")), cell(r.get("status")) or "unknown",
+         "you" if r.get("is_owner") else "other", cell(r.get("display_name")))
+        for r in rows]
+    widths = [max(len(row[i]) for row in table) for i in range(3)]
+    for row in table:
+        typer.echo("  ".join([*(row[i].ljust(widths[i]) for i in range(3)), row[3]]).rstrip())
 
 
 class _Agent(str, Enum):

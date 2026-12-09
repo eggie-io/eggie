@@ -525,9 +525,21 @@ const SIGN_IN_ENDED = {
   denied: 'The sign-in was denied in the browser.',
 };
 
+// `eggie login` in a terminal signs this window in too; nothing is pushed for it.
+function watchForSignIn() {
+  let found = false;
+  whileShowing(3000, async () => {
+    if (found || !(await api().signed_in())) return;
+    found = true;
+    signIn = null;
+    refresh();
+  });
+}
+
 function showAccount(reason) {
   show('account', { reason });
   api().account_screen_shown();
+  watchForSignIn();
 }
 
 async function beginSignIn(mode, openPage) {
@@ -558,6 +570,7 @@ function showWaiting() {
   whileShowing(15000, () => {
     document.querySelector('[data-field="minutes"]').textContent = minutesLeft();
   });
+  watchForSignIn();
 }
 
 // Whole modules only, or the code blurs on a fractional device pixel ratio.

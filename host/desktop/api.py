@@ -413,6 +413,10 @@ class DesktopApi:
             self._signup_shown = True
             self._events.send("signup_screen_shown")
 
+    def signed_in(self) -> bool:
+        """`eggie login` signs in on the same file; the account screens watch for it."""
+        return bool(self._account and self._account.signed_in)
+
     def start_sign_in(self, mode: str) -> dict:
         if self._account is None or mode not in ("create", "existing"):
             return {"ok": False, "message": "Can't sign in from here."}

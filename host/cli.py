@@ -1,4 +1,5 @@
 import sys
+import time
 from contextlib import contextmanager
 from enum import Enum
 
@@ -47,6 +48,17 @@ def _default_open_url(url: str) -> None:
 
 
 _open_url = _default_open_url  # tests override this
+_sleep = time.sleep  # tests override this
+
+
+def _default_events():
+    import os
+
+    from host.desktop.telemetry import make_sender
+    return make_sender(_desktop(), frozen=getattr(sys, "frozen", False), env=os.environ)
+
+
+_events_factory = _default_events  # tests override this
 
 
 def _client():
@@ -500,7 +512,11 @@ def setup(resume: bool = typer.Option(False, "--resume"),
                                   log_path=log_file(root), events=events,
                                   link=open_link))
 
+    from host.core.events import error_code
+    from host.core.install import SetupRunning, setup_lock
+
     steps = build_steps()
+    events = _events_factory()
     # A provider names its own step's words -- "Installing Lima 2.2.0" is
     # Lima's sentence, not the installer's (see Step.label) -- so headless
     # must use it too, the same way the window's step_label() does.
@@ -512,6 +528,8 @@ def setup(resume: bool = typer.Option(False, "--resume"),
     last_decile: dict[str, int] = {}
 
     def report(progress: Progress):
+        if progress.status == "done" and progress.step == "connect":
+            _sign_in_vm()
         label = labels.get(progress.step, progress.step)
         if progress.fraction is not None:
             decile = int(progress.fraction * 10)
@@ -526,22 +544,75 @@ def setup(resume: bool = typer.Option(False, "--resume"),
         if progress.message:
             typer.echo(progress.message)
 
+    def failed(step: str, e: Exception) -> None:
+        events.send("env_setup_step_failed", {"step": step, "error_code": error_code(e)})
+
     if resume:
         typer.echo(RESUME_NOTICE)
+    started = time.monotonic()
     try:
-        run_install(steps, state, report)
+        with setup_lock(root):
+            events.send("env_setup_started")
+            run_install(steps, state, report)
+    except SetupRunning as e:
+        typer.echo(str(e))
+        raise typer.Exit(code=3)
     except RebootRequired:
         typer.echo("\nRestart your computer. Setup will continue on its own "
                    "when you log back in.")
         raise typer.Exit(code=2)
     except DeadEnd as e:
+        failed("preflight", e)
         typer.echo(f"\nThis computer needs a change before setup can continue:\n\n{e}")
         raise typer.Exit(code=1)
     except InstallError as e:
+        failed(e.step, e)
         typer.echo(f"\nSetup failed during {e.step}:\n\n{e.message}")
         if e.action:
             typer.echo(f"\nWhat to do: {e.action}")
         raise typer.Exit(code=1)
+    finally:
+        events.flush()
+    events.send("env_setup_succeeded", {"duration_sec": int(time.monotonic() - started)})
+    events.flush()
+    _open_at_login_once(root)
+
+
+def _sign_in_vm() -> None:
+    """The VM's own Eggie account, when this computer is signed in: one Approve
+    click in the browser. Setup goes on whatever the answer."""
+    from host.desktop.vm_sign_in import sign_in_vm
+
+    not_signed_in = ("The VM is not signed in to your Eggie account yet. "
+                     "Setup goes on; sign in later in its console.")
+
+    def opened(url: str) -> None:
+        typer.echo(f"Press Approve in the browser page that just opened: {url}")
+        _open_url(url)
+
+    try:
+        if not _cloud_factory()[0].signed_in:
+            return
+        outcome = sign_in_vm(_client(), open_url=opened, sleep=_sleep,
+                             monotonic=time.monotonic)
+    except Exception as e:
+        typer.echo(f"{not_signed_in} ({e})")
+        return
+    if outcome != "signed_in":
+        typer.echo(not_signed_in)
+
+
+def _open_at_login_once(root) -> None:
+    from host.desktop.lifecycle import turn_on_autostart_once
+    from host.desktop.settings import Settings
+
+    try:
+        turn_on_autostart_once(
+            Settings(root / "settings.json"), available=getattr(sys, "frozen", False),
+            enable=lambda: _desktop().set_autostart(True, sys.executable))
+    except Exception as e:
+        # The VM is installed; an unsaved flag is not a failed setup.
+        typer.echo(f"Could not turn on open at login: {e}", err=True)
 
 
 @app.command()

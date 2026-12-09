@@ -102,6 +102,10 @@ eggie connect codex              # one agent: claude, codex or cursor
 eggie connect --remove [...]     # undo, same selectors
 ```
 
+`eggie setup --headless` sets this computer's VM up from the terminal, the same steps as the
+window's "Set up on this computer". Exit code 2 means Windows must restart first (the Eggie
+window continues by itself after it), 3 that a setup is already running.
+
 `eggie login` and the Eggie app share one sign-in (`account.json`), so either one signs in both.
 It prints the sign-in link, opens it, and waits up to 10 minutes for the page to be finished.
 Kitchens need it; the VM on this computer does not.

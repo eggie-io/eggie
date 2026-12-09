@@ -14,6 +14,7 @@ from ..core.images import WSL_IMAGES
 from ..core.provider import (Access, AccessField, Completed, Diagnosis, ProviderError,
                              VmUnresponsive)
 from . import codex_app, codex_trust, registry
+from .desktop_win import gui_exe
 from .wsl_encoding import decode_wsl
 from .wsl_checks import diagnose_wsl2, preflight_checks
 
@@ -502,8 +503,9 @@ class Wsl2Provider:
                      "/CLOSEAPPLICATIONS", "/NORESTART"])
 
     def register_resume(self, exe_path: str) -> None:
+        # `eggie setup --headless` registers itself: the restart must reopen the window.
         self._write_registry(RUNONCE_KEY, _RESUME_VALUE_NAME,
-                             f'"{exe_path}" setup --resume')
+                             f'"{gui_exe(exe_path)}" setup --resume')
 
     def image(self):
         return WSL_IMAGES[self._arch]

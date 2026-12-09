@@ -143,3 +143,27 @@ def test_reboot_gate_raises_only_when_the_provider_says_so():
     reboot_gate_step(FakeHost(Diagnosis([]), reboot=False))    # no raise
     with pytest.raises(RebootRequired):
         reboot_gate_step(FakeHost(Diagnosis([]), reboot=True))
+
+
+def test_a_second_setup_is_refused_until_the_first_ends(tmp_path):
+    from host.core.install import SetupRunning, setup_lock
+
+    with setup_lock(tmp_path):
+        with pytest.raises(SetupRunning):
+            with setup_lock(tmp_path):
+                pass
+    with setup_lock(tmp_path):
+        pass
+
+
+def test_a_lock_left_by_a_killed_setup_stops_counting(tmp_path):
+    import os
+
+    from host.core.install import SETUP_LOCK, setup_lock
+
+    left = tmp_path / SETUP_LOCK
+    left.write_bytes(b"")
+    os.utime(left, (1000.0, 1000.0))
+    with setup_lock(tmp_path, clock=lambda: 1000.0 + 31):
+        assert left.exists()
+    assert not left.exists()

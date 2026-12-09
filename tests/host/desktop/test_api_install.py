@@ -53,6 +53,22 @@ def test_a_failing_step_ends_in_failed_carrying_its_action(tmp_path):
     assert pushed[-1]["action"] == "Try again later."
 
 
+def test_an_install_started_while_the_cli_sets_up_ends_in_failed_and_runs_nothing(tmp_path):
+    from host.core.install import setup_lock
+
+    ran, pushed = [], []
+    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=pushed.append,
+                     probe_fn=lambda provider: Readiness(),
+                     steps_factory=lambda: [Step("preflight", lambda: ran.append(1))],
+                     install_dir_factory=lambda: tmp_path / "vm")
+    with setup_lock(tmp_path):
+        api.start_install()
+        _drain(api)
+    assert pushed[-1]["type"] == "failed"
+    assert "already running" in pushed[-1]["message"]
+    assert ran == []
+
+
 def test_the_steps_factory_is_called_per_run_not_once(tmp_path):
     # The steps close over provider state -- provider.rootfs is assigned while
     # the list is built -- so a second run against the first run's list would

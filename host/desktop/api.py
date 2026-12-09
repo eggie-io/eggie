@@ -655,7 +655,8 @@ class DesktopApi:
             return False
 
     def start_install(self) -> dict:
-        from host.core.install import DeadEnd, InstallError, RebootRequired, run_install
+        from host.core.install import (DeadEnd, InstallError, Progress, RebootRequired,
+                                       SetupRunning, run_install, setup_lock)
 
         # A fresh list per run: the steps close over provider state
         # (provider.rootfs is assigned while the list is built), so re-running
@@ -663,6 +664,15 @@ class DesktopApi:
         steps = self._steps_factory()
 
         def work(emit):
+            try:
+                with setup_lock(self._install_dir_factory().parent):
+                    return install(emit)
+            except SetupRunning as e:
+                # `eggie setup --headless`, run by a coding agent, got there first.
+                emit(progress_event(Progress(steps[0].name, "failed", str(e))))
+                return terminal_event(InstallError(steps[0].name, str(e)))
+
+        def install(emit):
             def report(progress):
                 if progress.status == "done" and progress.step == "connect":
                     self._sign_in_vm_during_install(emit, progress)
@@ -698,7 +708,6 @@ class DesktopApi:
     def _sign_in_vm_during_install(self, emit, done) -> None:
         from host.core.install import Progress
 
-        # The CLI's headless install has no browser, so only the app asks.
         def waiting():
             emit({**progress_event(Progress("connect", "running", "Press Approve in your browser")),
                   "reopen": bool(self._vm_sign_in_url)})

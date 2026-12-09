@@ -61,8 +61,11 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
   poll `signed_in()` to notice it. `login`, `kitchens` and `connect` are what
   `https://eggie.io/agent-ready.md` (in `eggie-landing`, with `install.ps1` and `install.sh`)
   tells a coding agent to run, so none of them may ask a question.
-  `setup` launches the desktop GUI; `--headless` bypasses it for a machine with no
-  webview runtime. `selfcheck` is what the packaging scripts run against the frozen binary.
+  `setup` launches the desktop GUI; `--headless` runs the same steps in the terminal, which is
+  how a coding agent sets this computer up: it also signs the VM in when the computer is signed
+  in, turns on open at login once and sends the setup events. `core/install.setup_lock` keeps
+  it and the window's install from running at once. Exit 2: restart needed (the window resumes
+  after it); 3: another setup is running. `selfcheck` is what the packaging scripts run against the frozen binary.
 - `desktop/` — the GUI; has its own CLAUDE.md (security-sensitive).
 
 ## Testing

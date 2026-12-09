@@ -82,7 +82,9 @@ a bare `docker build runtime/web` fails. Release versioning is in `runtime/CLAUD
     "Connect by hand" rows. Inside the desktop window the panel is gone and the guides are cards. All content is in
     `runtime/agents/` (served at `/agent-guides/`; the Dockerfile copies it, a Vite plugin serves it in dev): `index.json` for order,
     `<id>/agent.json` with a `cloud` block (the only one read), an optional `card` of fields to copy, steps with an HTML
-    `body` and a `media` list (screenshots and videos; more than one makes a slider).
+    `body` and a `media` list (screenshots and videos; more than one makes a slider). A slide opens
+    large in `MediaViewer.tsx` (a click on a picture, or the Enlarge button): a picture then toggles
+    between fitting the window and its full size, a video carries on from where it was.
     `src/agents/catalog.ts` validates it; `content.test.ts` fails on a file that doesn't parse or
     names a missing media file. `screens/agents/AgentMark.tsx` shows an agent's icon, or its
     initials when the image fails to load. `src/agents/rich.ts` parses the body into a tree of allowed

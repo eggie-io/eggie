@@ -164,14 +164,19 @@
 }
 .slider, .placeholder { position: absolute; inset: var(--space-5); }
 .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
-.slideArrow {
-  position: absolute; top: 50%; translate: 0 -50%; width: var(--control-md); height: var(--control-md);
+.shotZoom { cursor: zoom-in; }
+.slideArrow, .enlarge, .viewerClose {
+  position: absolute; width: var(--control-md); height: var(--control-md);
   display: grid; place-content: center; border-radius: var(--radius-pill); cursor: pointer;
   background: var(--paper); border: 1px solid var(--line-input); color: var(--ink); box-shadow: var(--shadow-md);
   transition: background-color 120ms ease;
 }
-.slideArrow:hover { background: var(--hover); }
-.slideArrow:focus-visible, .slideDot:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.slideArrow { top: 50%; translate: 0 -50%; }
+.enlarge { top: var(--space-2); right: var(--space-2); }
+.slideArrow:hover, .enlarge:hover, .viewerClose:hover { background: var(--hover); }
+.slideArrow:focus-visible, .slideDot:focus-visible, .enlarge:focus-visible, .viewerClose:focus-visible, .viewerShot:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
 .slidePrev { left: var(--space-2); }
 .slideNext { right: var(--space-2); }
 .slideDots {
@@ -183,6 +188,28 @@
   background: var(--line-strong); transition: background-color 120ms ease, width 120ms ease;
 }
 .slideDotOn { width: 20px; background: var(--ink-2); }
+
+/* One slide opened large: it fills the window, and a picture can go on to its full size and scroll. */
+.viewer {
+  --viewer-gap: var(--space-6);
+  width: calc(100vw - 2 * var(--viewer-gap)); height: calc(100dvh - 2 * var(--viewer-gap));
+  max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden;
+  background: var(--paper); color: var(--ink); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+}
+.viewer::backdrop { background: var(--scrim); }
+/* Auto margins centre the slide, and unlike centring let a larger one scroll from its top left. */
+.viewerStage { position: absolute; inset: 0; display: flex; padding: var(--viewer-gap); overflow: auto; }
+.viewerShot { flex: none; margin: auto; padding: 0; border: 0; border-radius: 8px; background: none; cursor: default; }
+.viewerShot img {
+  display: block; border-radius: 8px;
+  max-width: calc(100vw - 4 * var(--viewer-gap)); max-height: calc(100dvh - 4 * var(--viewer-gap));
+}
+.viewerVideo { min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
+.viewerGrows { cursor: zoom-in; }
+.viewerFull { cursor: zoom-out; }
+.viewerFull img { max-width: none; max-height: none; }
+.viewerClose { top: var(--space-3); right: var(--space-3); }
+@media (max-width: 560px) { .viewer { --viewer-gap: var(--space-3); } }
 .placeholder {
   display: flex; align-items: center; justify-content: center; padding: var(--space-6); text-align: center;
   border: 1.5px dashed var(--line-strong); border-radius: 8px; font-size: 14px; line-height: 20px; color: var(--ink-3);

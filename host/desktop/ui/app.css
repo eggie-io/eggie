@@ -15,6 +15,7 @@
   --hero-bg: #221d33; --hero-ink: #ffffff; --hero-glow: rgba(150, 110, 230, 0.42);
   --hero-ink-2: #c9c5d8; --hero-key: #ffd36b; --hero-glow-warm: rgba(255, 170, 40, 0.36);
   --focus: var(--accent);
+  --scrim: rgba(29, 24, 41, 0.24);
 
   --font-sans: "Archivo", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -52,6 +53,8 @@
   --i-terminal:url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='m4 17 6-6-6-6'/><path d='M12 19h8'/></svg>");
   --i-info:url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'/><path d='M12 11v5'/><path d='M12 8h.01'/></svg>");
   --i-globe:url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'/><path d='M3 12h18'/><path d='M12 3a14 14 0 0 1 0 18'/><path d='M12 3a14 14 0 0 0 0 18'/></svg>");
+  --i-x:url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 6l12 12'/><path d='M18 6 6 18'/></svg>");
+  --i-maximize:url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M15 4h5v5'/><path d='M20 4l-6 6'/><path d='M9 20H4v-5'/><path d='M4 20l6-6'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -64,7 +67,7 @@
     --danger: #ff8a84; --danger-hover: #ffa29d; --on-danger: #1d1829; --danger-soft: #3d1a1d;
     --info: #9aa6ff; --info-soft: #23264a;
     --code-bg: #0f0d18; --code-ink: #eeecfa; --code-ink-2: #a9a4c8;
-    --tile: #28233a; --tile-line: #3a3450;
+    --tile: #28233a; --tile-line: #3a3450; --scrim: rgba(5, 4, 20, 0.64);
     --shadow-sm: 0 1px 2px rgba(5, 4, 20, 0.35);
     --shadow-md: 0 8px 22px -8px rgba(5, 4, 20, 0.6), 0 1px 3px rgba(5, 4, 20, 0.3);
     --shadow-lg: 0 30px 60px -24px rgba(5, 4, 20, 0.75), 0 2px 6px rgba(5, 4, 20, 0.3);
@@ -132,6 +135,7 @@ strong, b { font-weight:500; }
 .ic-cloud { --icon:var(--i-cloud); } .ic-terminal { --icon:var(--i-terminal); }
 .ic-check { --icon:var(--i-check); } .ic-globe { --icon:var(--i-globe); }
 .ic-chevron-right { --icon:var(--i-chevron-right); } .ic-chevron-down { --icon:var(--i-chevron-down); }
+.ic-x { --icon:var(--i-x); } .ic-maximize { --icon:var(--i-maximize); }
 .badge .ic { width:14px; height:14px; }
 .badge:has(.ic)::before { display:none; }
 .btn-primary .ic, .btn-secondary .ic, .btn-danger .ic, .btn-ghost .ic { width:18px; height:18px; }
@@ -1013,6 +1017,33 @@ button[aria-busy="true"]:disabled { opacity:1; }
 .ready-placeholder {
   margin:auto; max-width:300px; text-align:center; font:350 13px/18px var(--font-sans); color:var(--ink-3);
 }
+/* A step's picture is a button that opens it in the viewer. */
+.ready-zoom {
+  position:relative; display:block; max-width:100%; padding:0; border:0; border-radius:8px;
+  background:none; cursor:zoom-in;
+}
+.zoom-badge, .viewer-close {
+  position:absolute; bottom:8px; right:8px; display:grid; place-content:center;
+  width:var(--control-sm); height:var(--control-sm); border-radius:var(--radius-pill);
+  background:var(--paper); border:1px solid var(--line-input); color:var(--ink); box-shadow:var(--shadow-md);
+}
+
+/* The viewer: the picture fits the window, and a click takes it to its full size, scrolled. */
+.viewer {
+  width:calc(100vw - 32px); height:calc(100vh - 32px); max-width:none; max-height:none;
+  padding:0; border:0; overflow:hidden;
+  background:var(--paper); color:var(--ink); border-radius:var(--radius-md); box-shadow:var(--shadow-lg);
+}
+.viewer::backdrop { background:var(--scrim); }
+/* Auto margins centre the picture, and unlike centring let a larger one scroll from its top left. */
+.viewer-stage { position:absolute; inset:0; display:flex; padding:16px; overflow:auto; }
+.viewer-zoom { flex:none; margin:auto; padding:0; border:0; border-radius:8px; background:none; cursor:default; }
+.viewer-zoom img { display:block; max-width:calc(100vw - 64px); max-height:calc(100vh - 64px); border-radius:8px; }
+.viewer-zoom.grows { cursor:zoom-in; }
+.viewer-zoom.full { cursor:zoom-out; }
+.viewer-zoom.full img { max-width:none; max-height:none; }
+.viewer-close { top:12px; right:12px; bottom:auto; cursor:pointer; }
+.viewer-close:hover { background:var(--hover); }
 
 /* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
 @media (max-width: 960px), (max-height: 640px) {

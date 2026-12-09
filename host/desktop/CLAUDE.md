@@ -62,6 +62,8 @@ agent id and a kitchen id, checked against the loaded manifests and the owned ta
 can't name what runs: `open_agent_download` opens the manifest's https `get_url`, `open_agent`
 starts the provider's `agent_app(id)`. Guide bodies are HTML
 from those files; `app.js` rebuilds only the allowlisted tags as new elements (no `innerHTML`).
+A step's picture on 3c is a button that opens it in the screen's `<dialog data-viewer>`
+(`openViewer`): fitted to the window first, its full size on a click.
 
 ## Things that will bite you
 

@@ -1168,6 +1168,16 @@ function showReady(agent, kitchen, steps) {
     item.append(pick);
     list.append(item);
   });
+  const viewer = document.querySelector('[data-viewer]');
+  // The dialog itself is the backdrop; the stage is the empty space around the picture.
+  // A press that began on the picture, or the second click of the double-click
+  // that opened the viewer, must not close it.
+  let pressed = null;
+  viewer.addEventListener('pointerdown', (event) => { pressed = event.target; });
+  viewer.addEventListener('click', (event) => {
+    const outside = event.target === viewer || event.target === viewer.firstElementChild;
+    if (outside && pressed === event.target && event.detail < 2) viewer.close();
+  });
   const first = steps.findIndex((step) => step.media.length);
   pickStep(first < 0 ? 0 : first);
 }
@@ -1184,10 +1194,59 @@ function pickStep(index) {
     const img = el('img');
     img.src = path;
     img.alt = step.alt;
-    return img;
+    const zoom = el('button', 'ready-zoom');
+    zoom.type = 'button';
+    zoom.title = 'Enlarge';
+    const badge = el('span', 'zoom-badge');
+    badge.append(el('span', 'ic ic-maximize'));
+    zoom.append(img, badge);
+    zoom.addEventListener('click', () => openViewer(path, step.alt));
+    return zoom;
   }));
   if (!pictures.length) pane.append(el('p', 'ready-placeholder', step ? step.alt : ''));
 }
+
+// Opens fitted to the window; a click goes to the picture's own pixels, around the point clicked.
+function openViewer(path, alt) {
+  const viewer = document.querySelector('[data-viewer]');
+  const stage = viewer.querySelector('[data-viewer-stage]');
+  const img = el('img');
+  img.src = path;
+  img.alt = alt;
+  const zoom = el('button', 'viewer-zoom');
+  zoom.type = 'button';
+  zoom.setAttribute('aria-label', 'Show full size');
+  zoom.append(img);
+  // Full size only helps while the picture is drawn smaller than its own pixels.
+  const measure = () => {
+    if (zoom.classList.contains('full')) return;
+    const grows = img.naturalWidth > img.clientWidth + 1;
+    zoom.classList.toggle('grows', grows);
+    zoom.setAttribute('aria-disabled', String(!grows));
+  };
+  img.addEventListener('load', measure);
+  const resized = new ResizeObserver(measure);
+  resized.observe(stage);
+  viewer.addEventListener('close', () => resized.disconnect(), { once: true });
+  zoom.addEventListener('click', (event) => {
+    const full = zoom.classList.contains('full');
+    if (event.detail > 1 || (!full && !zoom.classList.contains('grows'))) return;
+    const box = img.getBoundingClientRect();
+    // A keyboard press has no point: zoom on the middle.
+    const x = event.detail ? (event.clientX - box.left) / box.width : 0.5;
+    const y = event.detail ? (event.clientY - box.top) / box.height : 0.5;
+    zoom.classList.toggle('full', !full);
+    zoom.setAttribute('aria-label', full ? 'Show full size' : 'Fit to window');
+    if (full) return measure();
+    stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2;
+    stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2;
+  });
+  viewer.setAttribute('aria-label', alt);
+  stage.replaceChildren(zoom);
+  viewer.showModal();
+}
+
+ACTIONS['close-viewer'] = () => document.querySelector('[data-viewer]').close();
 
 // A guide body is HTML from a checked manifest. It is rebuilt from the
 // allowlisted tags only, as new elements: never parsed into the page itself.

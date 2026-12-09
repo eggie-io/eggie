@@ -27,7 +27,8 @@ guides, so there are no `mac` or `windows` blocks here.
 - `tagline`, and `steps`: each `{title, body, alt}` plus an optional `media` list of files in this
   folder, e.g. `["media/mac-claude-code-3.png"]`. The kind comes from the extension
   (png jpg jpeg webp gif svg avif / mp4 webm; a video plays muted on a loop). More than one makes a
-  slider; none gives a placeholder showing `alt`, which is also each image's alt text.
+  slider; none gives a placeholder showing `alt`, which is also each image's alt text. The user
+  can open a slide large and a picture at its full size, so export screenshots at full resolution.
 - `warning` (optional): HTML shown above the steps, for a catch the user must handle before step 1. Same HTML rules as `body`.
 - `body` is HTML limited to `p ul ol li strong em b i code kbd br`, with no attributes. Anything
   else (a link, a class, an unclosed tag) drops the agent, and `content.test.ts` fails on it.

@@ -1,3 +1,4 @@
+import sys
 from contextlib import contextmanager
 from enum import Enum
 
@@ -84,6 +85,11 @@ def _vm_errors():
 @app.callback()
 def callback():
     """Eggie CLI."""
+    # Captured output on Windows is in the ANSI code page, which has no tick or
+    # middle dot: `eggie connect` run by a coding agent died on its first line.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
 
 
 @app.command()

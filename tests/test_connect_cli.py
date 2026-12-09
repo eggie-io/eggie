@@ -1,4 +1,6 @@
+import io
 import re
+import sys
 
 import pytest
 from typer.testing import CliRunner
@@ -71,6 +73,16 @@ def test_a_skipped_kitchen_is_neither_tick_nor_cross(monkeypatch):
     result = run(monkeypatch, fake, [])
     assert result.exit_code == 0
     assert "\u2013 Cold: Skipped: stopped" in result.output
+
+
+def test_the_marks_survive_output_captured_in_a_windows_code_page(monkeypatch):
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    monkeypatch.setattr(cli, "_connector_factory",
+                        lambda say: FakeConnector([Line("Shop", "Codex", True, "connected")]))
+    cli.app(["connect"], standalone_mode=False)
+    sys.stdout.flush()
+    assert "✓ Shop · Codex: connected" in raw.getvalue().decode("utf-8")
 
 
 def test_asking_for_the_vm_before_setup_fails_instead_of_reporting_success(monkeypatch):

@@ -1170,8 +1170,13 @@ function showReady(agent, kitchen, steps) {
   });
   const viewer = document.querySelector('[data-viewer]');
   // The dialog itself is the backdrop; the stage is the empty space around the picture.
+  // A press that began on the picture, or the second click of the double-click
+  // that opened the viewer, must not close it.
+  let pressed = null;
+  viewer.addEventListener('pointerdown', (event) => { pressed = event.target; });
   viewer.addEventListener('click', (event) => {
-    if (event.target === viewer || event.target === viewer.firstElementChild) viewer.close();
+    const outside = event.target === viewer || event.target === viewer.firstElementChild;
+    if (outside && pressed === event.target && event.detail < 2) viewer.close();
   });
   const first = steps.findIndex((step) => step.media.length);
   pickStep(first < 0 ? 0 : first);
@@ -1214,7 +1219,10 @@ function openViewer(path, alt) {
   zoom.append(img);
   // Full size only helps while the picture is drawn smaller than its own pixels.
   const measure = () => {
-    if (!zoom.classList.contains('full')) zoom.classList.toggle('grows', img.naturalWidth > img.clientWidth + 1);
+    if (zoom.classList.contains('full')) return;
+    const grows = img.naturalWidth > img.clientWidth + 1;
+    zoom.classList.toggle('grows', grows);
+    zoom.setAttribute('aria-disabled', String(!grows));
   };
   img.addEventListener('load', measure);
   const resized = new ResizeObserver(measure);
@@ -1222,7 +1230,7 @@ function openViewer(path, alt) {
   viewer.addEventListener('close', () => resized.disconnect(), { once: true });
   zoom.addEventListener('click', (event) => {
     const full = zoom.classList.contains('full');
-    if (!full && !zoom.classList.contains('grows')) return;
+    if (event.detail > 1 || (!full && !zoom.classList.contains('grows'))) return;
     const box = img.getBoundingClientRect();
     // A keyboard press has no point: zoom on the middle.
     const x = event.detail ? (event.clientX - box.left) / box.width : 0.5;

@@ -17,6 +17,7 @@ export function MediaViewer({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressed = useRef<EventTarget | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -26,8 +27,10 @@ export function MediaViewer({
   }, [open]);
 
   // The dialog itself is the backdrop; the stage is the empty space around the slide.
+  // A press that began on the slide (a video scrub dragged off it) or the second
+  // click of the double-click that opened the viewer must not close it.
   const closeOutside = (event: MouseEvent) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget && pressed.current === event.target && event.detail < 2) onClose();
   };
 
   return (
@@ -36,6 +39,7 @@ export function MediaViewer({
       className={s.viewer}
       aria-label={label}
       onClick={closeOutside}
+      onPointerDown={(event) => { pressed.current = event.target; }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -82,7 +86,7 @@ export function ZoomImage({ src, alt }: { src: string; alt: string }) {
   }, [full]);
 
   const toggle = (event: MouseEvent) => {
-    if (!full && !grows) return;
+    if (event.detail > 1 || (!full && !grows)) return;
     const box = event.currentTarget.getBoundingClientRect();
     // A keyboard press has no point: zoom on the middle.
     point.current = event.detail
@@ -96,6 +100,7 @@ export function ZoomImage({ src, alt }: { src: string; alt: string }) {
       type="button"
       className={cx(s.viewerShot, full ? s.viewerFull : grows && s.viewerGrows)}
       aria-label={full ? "Fit to window" : "Show full size"}
+      aria-disabled={!full && !grows}
       onClick={toggle}
     >
       <img ref={img} src={src} alt={alt} onLoad={measure} />

@@ -37,11 +37,20 @@ function agentGuides(): Plugin {
         const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
         const start = range ? Number(range[1]) : 0;
         const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
-        if (range && start <= end) {
+        if (start > end) {
+          // An empty file, or a range that starts past the end: nothing to stream.
+          if (range) {
+            res.statusCode = 416;
+            res.setHeader("Content-Range", `bytes */${size}`);
+          }
+          res.end();
+          return;
+        }
+        if (range) {
           res.statusCode = 206;
           res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
         }
-        res.setHeader("Content-Length", Math.max(end - start + 1, 0));
+        res.setHeader("Content-Length", end - start + 1);
         createReadStream(file, { start, end }).pipe(res);
       });
     },

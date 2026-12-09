@@ -338,14 +338,16 @@ def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
     else:
         # Cursor has no entry of its own: it needs only the way in.
         agents = set() if agent is _Agent.cursor else {agent.value}
-    kitchens = list(kitchen or [])
+    kitchens = list(dict.fromkeys(kitchen or []))
     vm_named = local
-    with _api_errors(), _vm_errors():
+    with _vm_errors():
         # Without a VM the Windows half has nothing to check and would report success.
-        if vm_named and not remove and not _provider().exists():
-            typer.echo("Eggie is not set up on this computer yet. "
-                       "Open the Eggie app and let it finish setting up.", err=True)
-            raise typer.Exit(code=1)
+        vm_missing = vm_named and not remove and not _provider().exists()
+    if vm_missing:
+        typer.echo("Eggie is not set up on this computer yet. "
+                   "Open the Eggie app and let it finish setting up.", err=True)
+        raise typer.Exit(code=1)
+    with _api_errors(), _vm_errors():
         connector = _connector_factory(typer.echo)
         lines = (connector.remove if remove else connector.connect)(
             agents, kitchens if kitchens or vm_named else None, vm_named or not kitchens)
@@ -358,12 +360,19 @@ def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
         typer.echo(f"{mark} {where}: {line.text}")
     if not all(line.ok for line in lines):
         raise typer.Exit(code=1)
+    if remove and not lines:
+        # Access alone has nothing of its own: the way in stays for setup and the other agents.
+        typer.echo("Nothing to undo.")
     if agent is None or remove or len(kitchens) + vm_named != 1:
         return
+    from host.core.connect.flow import LOCAL
+
     reached = next((line for line in lines if line.alias), None)
+    if reached is None and not vm_named:
+        return
     steps = _guide_factory(agent, "local" if vm_named else "cloud",
                            reached.alias if reached else "",
-                           reached.target if reached and kitchens else "")
+                           LOCAL if vm_named else reached.target)
     typer.echo("\nConnected. What is left is done in the agent's app; "
                "give the person these steps:")
     for number, step in enumerate(steps, 1):

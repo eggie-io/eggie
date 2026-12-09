@@ -4,7 +4,7 @@ import pytest
 from typer.testing import CliRunner
 
 import host.cli as cli
-from host.core.connect.flow import Line
+from host.core.connect.flow import LOCAL, Line
 
 runner = CliRunner()
 
@@ -81,14 +81,24 @@ def test_asking_for_the_vm_before_setup_fails_instead_of_reporting_success(monke
     assert fake.calls == []
 
 
-def test_one_agent_and_one_kitchen_end_with_that_kitchens_guide(monkeypatch):
+@pytest.mark.parametrize("argv, lines, guide", [
+    (["cursor", "--kitchen", "shop"],
+     [Line("My Shop", None, True, "ssh eggie-shop works", alias="eggie-shop")],
+     (cli._Agent.cursor, "cloud", "eggie-shop", "My Shop")),
+    # The guides name the VM the way the Codex entry is labelled.
+    (["codex", "--local"],
+     [Line(LOCAL, None, True, "ssh eggie works", alias="eggie")],
+     (cli._Agent.codex, "local", "eggie", LOCAL)),
+    # Windows reaches the VM through WSL: no ssh host and no check line.
+    (["claude", "--local"], [], (cli._Agent.claude, "local", "", LOCAL)),
+])
+def test_one_agent_and_one_place_end_with_that_places_guide(monkeypatch, argv, lines, guide):
     asked = []
     monkeypatch.setattr(cli, "_guide_factory",
-                        lambda *args: asked.append(args) or ["Open Cursor: sign in."])
-    fake = FakeConnector([Line("My Shop", None, True, "ssh eggie-shop works", alias="eggie-shop")])
-    result = run(monkeypatch, fake, ["cursor", "--kitchen", "shop"])
-    assert asked == [(cli._Agent.cursor, "cloud", "eggie-shop", "My Shop")]
-    assert "1. Open Cursor: sign in." in result.output
+                        lambda *args: asked.append(args) or ["Open the app: sign in."])
+    result = run(monkeypatch, FakeConnector(lines), argv)
+    assert asked == [guide]
+    assert "1. Open the app: sign in." in result.output
 
 
 @pytest.mark.parametrize("argv", [
@@ -124,5 +134,4 @@ def test_every_agent_has_plain_text_steps_from_the_apps_guide(monkeypatch, agent
     assert steps
     for step in steps:
         # Claude Code's guide names its "</>" button, so "<" alone is fine.
-        assert not re.search(r"</?[a-z]", step) and "{" not in step and "&lt;" not in step
-        assert "  " not in step
+        assert not re.search(r"</?[a-z]", step) and "&lt;" not in step

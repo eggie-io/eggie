@@ -1,0 +1,61 @@
+name: Windows signing test
+
+# Actions → Windows signing test → Run workflow, on main. Runs the Windows half
+# of Release app (SimplySign sign-in, signed build, signature check, sign-out)
+# and keeps the signed installer as a workflow artifact for a day. Nothing is
+# released, tagged or offered to installed apps. Use it after setting or
+# rotating the Certum secrets, after a certificate renewal, and after moving
+# to a new SimplySign Desktop.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-app
+  cancel-in-progress: false
+
+jobs:
+  sign-windows:
+    # The Certum secrets are in this environment, which allows main only:
+    # run from another branch, the job is refused before it starts.
+    environment: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          choco install innosetup -y --no-progress
+
+      - name: Sign in to SimplySign
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTPAUTH: ${{ secrets.CERTUM_OTPAUTH }}
+          WINDOWS_CERT_THUMBPRINT: ${{ vars.WINDOWS_CERT_THUMBPRINT }}
+        run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\simplysign.ps1 connect
+
+      - name: Build and sign the installer
+        run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
+
+      - name: Verify the signatures
+        run: >-
+          powershell -ExecutionPolicy Bypass -File .\packaging\windows\verify-signatures.ps1
+          (Get-Item dist\EggieSetup-*.exe).FullName dist\Eggie\eggie.exe dist\Eggie\eggie-app.exe
+
+      - name: Sign out of SimplySign
+        if: always()
+        run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\simplysign.ps1 disconnect
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-installer-test
+          path: dist/EggieSetup-*.exe
+          retention-days: 1
+          if-no-files-found: error

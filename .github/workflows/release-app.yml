@@ -113,18 +113,10 @@ jobs:
       - name: Build and sign the installer
         run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
 
-      - name: Verify the signature
-        run: |
-          $ok = $true
-          foreach ($f in "dist\EggieSetup-$env:VERSION.exe", 'dist\Eggie\eggie.exe', 'dist\Eggie\eggie-app.exe') {
-            $s = Get-AuthenticodeSignature -LiteralPath $f
-            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $env:EGGIE_SIGN_THUMBPRINT) {
-              Write-Host "::error::$f is not signed with $env:EGGIE_SIGN_THUMBPRINT ($($s.Status))."; $ok = $false
-            } elseif (-not $s.TimeStamperCertificate) {
-              Write-Host "::error::$f has no timestamp; it would stop verifying when the certificate expires."; $ok = $false
-            } else { Write-Host "$f signed and timestamped." }
-          }
-          if (-not $ok) { exit 1 }
+      - name: Verify the signatures
+        run: >-
+          powershell -ExecutionPolicy Bypass -File .\packaging\windows\verify-signatures.ps1
+          dist\EggieSetup-$env:VERSION.exe dist\Eggie\eggie.exe dist\Eggie\eggie-app.exe
 
       - name: Sign out of SimplySign
         if: always()

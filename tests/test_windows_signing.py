@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = ROOT / "packaging" / "windows"
-WORKFLOW = ROOT / ".github" / "workflows" / "release-app.yml"
+WORKFLOWS = [ROOT / ".github" / "workflows" / n for n in ("release-app.yml", "sign-test-windows.yml")]
 
 
 def _load_totp():
@@ -105,9 +105,11 @@ def test_main_fails_without_the_secret(monkeypatch, capsys):
     assert "CERTUM_OTPAUTH" in capsys.readouterr().err
 
 
-def _windows_steps() -> tuple[dict, list[dict]]:
-    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["build-windows"]
-    return job, job["steps"]
+def _windows_job(workflow: Path) -> dict:
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    hits = [job for job in jobs.values() if job.get("runs-on", "").startswith("windows")]
+    assert len(hits) == 1, f"{workflow.name}: expected one Windows job"
+    return hits[0]
 
 
 def _index(steps: list[dict], needle: str) -> int:
@@ -116,22 +118,32 @@ def _index(steps: list[dict], needle: str) -> int:
     return hits[0]
 
 
-def test_the_windows_job_reads_its_secrets_from_the_release_environment():
-    job, steps = _windows_steps()
+@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
+def test_the_windows_job_reads_its_secrets_from_the_release_environment(workflow):
+    job = _windows_job(workflow)
     assert job.get("environment") == "release"
-    connect = steps[_index(steps, "simplysign.ps1 connect")]
+    connect = job["steps"][_index(job["steps"], "simplysign.ps1 connect")]
     assert set(connect["env"]) == {"CERTUM_EMAIL", "CERTUM_OTPAUTH", "WINDOWS_CERT_THUMBPRINT"}
 
 
-def test_sign_in_build_verify_then_always_sign_out():
-    _, steps = _windows_steps()
+@pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
+def test_sign_in_build_verify_then_always_sign_out(workflow):
+    steps = _windows_job(workflow)["steps"]
     connect = _index(steps, "simplysign.ps1 connect")
     build = _index(steps, "build.ps1")
-    verify = _index(steps, "Get-AuthenticodeSignature")
+    verify = _index(steps, "verify-signatures.ps1")
     disconnect = _index(steps, "simplysign.ps1 disconnect")
     upload = next(i for i, s in enumerate(steps) if "upload-artifact" in s.get("uses", ""))
     assert connect < build < verify < disconnect < upload
     assert steps[disconnect].get("if") == "always()"
+    # The installer and both executables, not just one of them.
+    for name in ("EggieSetup-", "eggie.exe", "eggie-app.exe"):
+        assert name in steps[verify]["run"]
+
+
+def test_the_signing_test_never_publishes():
+    text = WORKFLOWS[1].read_text()
+    assert "gh release" not in text and "contents: write" not in text
 
 
 def test_build_ps1_hands_iscc_the_sign_tool_installer_iss_names():

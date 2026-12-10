@@ -79,6 +79,10 @@ The e-mail and the otpauth line together sign anything in the certificate holder
 only in this environment and a password manager. After a certificate renewal, update the thumbprint.
 To move to a newer SimplySign Desktop, change its version and SHA-256 together in `simplysign.ps1`.
 
+**Actions → Windows signing test → Run workflow** on `main` runs just that Windows half and keeps
+the signed installer as an artifact for a day, without releasing anything. Run it after setting or
+rotating the secrets, after a renewal and after a SimplySign Desktop update.
+
 A release marked prerelease or draft is never offered to installed apps.
 
 `https://eggie.io/install.ps1` and `install.sh` (in `eggie-landing`) download the newest of these

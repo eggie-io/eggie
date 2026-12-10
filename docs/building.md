@@ -24,7 +24,13 @@ powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
 `build.ps1` freezes `eggie.exe` (the CLI) and `eggie-app.exe` (the window) from `packaging\windows\eggie.spec`,
 smoke-tests them, downloads Microsoft's WebView2 bootstrapper (so the build needs network access),
 and packages everything with Inno Setup (`installer.iss`). If `ISCC.exe` isn't found, pass
-`-InnoSetup "C:\Path\To\ISCC.exe"`. The installer is unsigned.
+`-InnoSetup "C:\Path\To\ISCC.exe"`.
+
+The build is unsigned unless `EGGIE_SIGN_THUMBPRINT` names a code-signing certificate in
+`CurrentUser\My`. Then `build.ps1` signs `eggie.exe` and `eggie-app.exe` with the Windows SDK's
+`signtool` (timestamped by `http://time.certum.pl`), and Inno Setup signs the installer and its
+uninstaller. To sign by hand, sign in to SimplySign Desktop first, so the Certum certificate is
+in the store, and set the variable to its thumbprint.
 
 The installer also installs WebView2 and adds an "Eggie" Start menu entry. On its last page it
 offers an "Open Eggie" checkbox, which runs `eggie-app.exe setup`. The uninstaller runs

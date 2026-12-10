@@ -60,7 +60,9 @@ def parse(uri: str) -> Otp:
         raise ValueError(f"unsupported TOTP algorithm {algorithm}")
     digits = int(query.get("digits", "6"))
     period = int(query.get("period", "30"))
-    if digits not in (6, 7, 8) or not 15 <= period <= 120:
+    # fresh() waits for MIN_LEFT seconds left in a window; a shorter window
+    # never has them and the wait would never end.
+    if digits not in (6, 7, 8) or not MIN_LEFT + 10 <= period <= 120:
         raise ValueError("unsupported TOTP digits or period")
     return Otp(key=key, algorithm=algorithm, digits=digits, period=period)
 

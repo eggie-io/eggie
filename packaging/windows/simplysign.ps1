@@ -39,7 +39,15 @@ $totpScript = Join-Path $PSScriptRoot 'totp.py'
 $codeSigningOid = '1.3.6.1.5.5.7.3.3'
 
 function Install-SimplySign {
-    if (Test-Path -LiteralPath $ssdExe) { return }
+    if (Test-Path -LiteralPath $ssdExe) {
+        # Not ours to replace: an install already there must be the pinned one.
+        $vi = (Get-Item -LiteralPath $ssdExe).VersionInfo
+        $installed = '{0}.{1}.{2}.{3}' -f $vi.FileMajorPart, $vi.FileMinorPart, $vi.FileBuildPart, $vi.FilePrivatePart
+        if ($installed -ne $ssdVersion) {
+            throw "SimplySign Desktop $installed is installed, not the pinned $ssdVersion. Uninstall it or move the pin."
+        }
+        return
+    }
     $msi = Join-Path $env:RUNNER_TEMP "SimplySignDesktop-$ssdVersion.msi"
     if (-not $env:RUNNER_TEMP) { $msi = Join-Path ([IO.Path]::GetTempPath()) "SimplySignDesktop-$ssdVersion.msi" }
     for ($i = 1; ; $i++) {
@@ -62,7 +70,10 @@ function Install-SimplySign {
         '/i', "`"$msi`"", '/quiet', '/norestart', 'ALLUSERS=1', 'REBOOT=ReallySuppress')
     if ($p.ExitCode -notin 0, 3010) { throw "SimplySign Desktop did not install (msiexec exit $($p.ExitCode))." }
     if (-not (Test-Path -LiteralPath $ssdExe)) { throw "SimplySign Desktop is not at $ssdExe after installing." }
+    Write-Host "SimplySign Desktop $ssdVersion installed."
+}
 
+function Set-UnattendedSettings {
     # Unattended: no login window when signtool reaches for the key (a dropped
     # session fails the job instead of hanging it), and the certificate leaves
     # CurrentUser\My when the session ends.
@@ -75,7 +86,14 @@ function Install-SimplySign {
     foreach ($name in $settings.Keys) {
         New-ItemProperty -Path $key -Name $name -Value $settings[$name] -PropertyType DWord -Force | Out-Null
     }
-    Write-Host "SimplySign Desktop $ssdVersion installed."
+}
+
+function Stop-SimplySign {
+    $running = @(Get-Process SimplySignDesktop -ErrorAction SilentlyContinue)
+    if ($running) {
+        $running | Stop-Process -Force -ErrorAction SilentlyContinue
+        $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
 }
 
 function Find-Certificate([string]$Thumbprint) {
@@ -103,6 +121,7 @@ function Connect-SimplySign {
     if (-not (Test-Path -LiteralPath $venvPython)) { throw "No build venv at $venvPython." }
 
     Install-SimplySign
+    Set-UnattendedSettings
 
     $cert = $null
     $last = -1
@@ -116,6 +135,8 @@ function Connect-SimplySign {
         $last = [long]$period
 
         Write-Host "Signing in to SimplySign, attempt $attempt..."
+        # A running instance would swallow the new /autologin and its code.
+        Stop-SimplySign
         Start-Process -FilePath $ssdExe -ArgumentList @('/autologin', $email, $code) | Out-Null
         $deadline = (Get-Date).AddSeconds(45)
         do {
@@ -146,7 +167,7 @@ function Disconnect-SimplySign {
     $p = Start-Process -FilePath $ssdExe -ArgumentList '/close' -PassThru -ErrorAction SilentlyContinue
     if ($p) { [void]$p.WaitForExit(15000) }
     Start-Sleep -Seconds 3
-    Get-Process SimplySignDesktop -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Stop-SimplySign
     Write-Host 'SimplySign session closed.'
 }
 

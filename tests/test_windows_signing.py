@@ -66,7 +66,8 @@ def test_a_pasted_line_with_quotes_and_newline_still_parses():
 @pytest.mark.parametrize(
     "bad",
     ["", "https://example.com/?secret=ABC", "otpauth://hotp/x?secret=GEZDGNBVGY3TQOJQ",
-     "otpauth://totp/x?issuer=Certum", _uri(SHA256_KEY, algorithm="MD5")],
+     "otpauth://totp/x?issuer=Certum", _uri(SHA256_KEY, algorithm="MD5"),
+     _uri(SHA256_KEY, period="15")],
 )
 def test_bad_lines_are_refused(bad):
     with pytest.raises(ValueError):

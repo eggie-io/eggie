@@ -36,14 +36,13 @@ def get_provider():
         rootfs = Path(os.environ["EGGIE_ROOTFS"]) if os.environ.get("EGGIE_ROOTFS") else None
         return Wsl2Provider(install_dir=default_install_dir(), rootfs=rootfs)
     if sys.platform == "darwin":
-        # Resolved here rather than left to PATH: the provider is handed a path
-        # the same way the WSL2 one is handed a rootfs, and the setup window
-        # runs without a shell's PATH. See find_limactl. The managed copy --
-        # what setup's install_runtime step put under data_root -- wins over
-        # any Homebrew Lima on this same machine.
+        # Not left to PATH: the app runs without a shell's. See find_limactl.
+        # Looked up at every use, because setup puts the managed copy under
+        # data_root long after this provider is built; it then wins over any
+        # Homebrew Lima on this same machine.
         root = default_data_root()
         return LimaProvider(config=Path(__file__).parent / "eggie.yaml",
-                            limactl=find_limactl(managed=managed_limactl(root)),
+                            limactl=lambda: find_limactl(managed=managed_limactl(root)),
                             data_root=root)
     raise RuntimeError(f"unsupported host platform: {sys.platform} "
                        "(only Windows/WSL2 and macOS/Lima are supported)")

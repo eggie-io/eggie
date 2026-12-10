@@ -49,7 +49,7 @@ def probe(provider, *, client_factory=None) -> Readiness:
     platforms answer it identically, and the Protocol already offers `exec`.
 
     Each stage has its own `try`, rather than one wrapping the whole function:
-    a provider that throws (a missing `limactl`, say) must come back as a fact
+    a provider that throws (a hung `wsl.exe`, say) must come back as a fact
     in `problem`, not as a crash in the caller that hasn't drawn anything yet
     -- but it must also keep every fact already established. A single
     catch-all around the whole body would reset a `vm_exists=True` learned two

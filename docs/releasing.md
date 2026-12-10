@@ -59,7 +59,25 @@ It refuses a version that doesn't match both files, runs the Python tests, build
 Windows and macOS runners, then creates the `app-vX.Y.Z` release with them and `SHA256SUMS`.
 Installed apps see the release as soon as it exists, so test locally built installers by hand
 on real machines before step 2. The macOS packages are signed with a Developer ID, notarized and
-stapled, and the job fails rather than publish one that isn't. The Windows installer is unsigned.
+stapled, and the job fails rather than publish one that isn't. The Windows installer, its
+uninstaller, `eggie.exe` and `eggie-app.exe` are Authenticode-signed with the Certum cloud
+certificate and timestamped, and that job too fails rather than publish an unsigned one.
+
+### Windows signing setup
+
+The key stays in Certum's cloud (SimplySign). The Windows job installs SimplySign Desktop, signs
+in with a one-time code (`packaging/windows/simplysign.ps1`, codes from `totp.py`), builds signed,
+checks every signature, and signs out. In **Settings → Environments → release**:
+
+| Name | Kind | Value |
+|---|---|---|
+| `CERTUM_EMAIL` | secret | the SimplySign account e-mail |
+| `CERTUM_OTPAUTH` | secret | the whole `otpauth://totp/...` line of the QR code shown when the SimplySign app was linked |
+| `WINDOWS_CERT_THUMBPRINT` | variable | the certificate's SHA-1 thumbprint; optional, the job prints it in a notice when empty |
+
+The e-mail and the otpauth line together sign anything in the certificate holder's name: keep them
+only in this environment and a password manager. After a certificate renewal, update the thumbprint.
+To move to a newer SimplySign Desktop, change its version and SHA-256 together in `simplysign.ps1`.
 
 A release marked prerelease or draft is never offered to installed apps.
 

@@ -177,7 +177,7 @@ def test_a_provider_that_fetches_its_own_image_gets_no_download_step(tmp_path):
 
 def test_a_host_with_nothing_to_turn_on_gets_no_remediation_or_restart(tmp_path):
     # The setup window listed every step in this list. On a Mac it therefore
-    # showed "Turning on Windows features" and "Restart needed", both of which
+    # showed "Setting up Windows' Linux support" and "Restart needed", both of which
     # would have been skipped and neither of which exists on that platform.
     names = [s.name for s in build(SelfImagingProvider(), tmp_path)]
     assert names == ["preflight", "create_vm", "bootstrap", "connect",

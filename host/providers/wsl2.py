@@ -37,16 +37,21 @@ ELEVATION_DECLINED = 1223
 WSL_UPDATE_STATUS = "wsl-update.txt"
 _UPDATE_POLL = 0.5
 RETRYING = "Updating Windows' Linux support, trying again…"
-# The last try fetches the package from GitHub instead of the Store.
-_UPDATE_SCRIPT = r"""$s = '{status}'
+# The last try fetches the package from GitHub instead of the Store. The path
+# arrives as base64: PowerShell also ends a '...' literal at a curly quote.
+# Without the Write-Host lines the window sits blank and gets closed.
+_UPDATE_SCRIPT = r"""$s = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{status}'))
 $tries = @(@(0, @('--update')), @(10, @('--update')), @(30, @('--update', '--web-download')))
 $c = 1
 foreach ($t in $tries) {{
-  if ($t[0]) {{ Start-Sleep -Seconds $t[0] }}
+  if ($t[0]) {{
+    Write-Host "Windows was busy. Trying again in $($t[0]) seconds - keep this window open."
+    Start-Sleep -Seconds $t[0]
+  }}
   $a = $t[1]
   & wsl.exe @a
-  $c = $LASTEXITCODE
-  Add-Content -LiteralPath $s -Value $c
+  $c = if ($null -eq $LASTEXITCODE) {{ 1 }} else {{ $LASTEXITCODE }}
+  Add-Content -LiteralPath $s -Value $c -Encoding ASCII
   if ($c -eq 0) {{ exit 0 }}
 }}
 exit $c
@@ -517,7 +522,8 @@ class Wsl2Provider:
                   else Path(tempfile.gettempdir())) / WSL_UPDATE_STATUS
         status.parent.mkdir(parents=True, exist_ok=True)
         status.unlink(missing_ok=True)
-        script = _UPDATE_SCRIPT.format(status=str(status).replace("'", "''"))
+        script = _UPDATE_SCRIPT.format(status=base64.b64encode(
+            str(status).encode("utf-16-le")).decode("ascii"))
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         result = {}
 
@@ -555,8 +561,9 @@ class Wsl2Provider:
         if not codes:
             raise ProviderError("wsl_update_failed",
                 f"`wsl --update` could not be run (code {code}).")
+        tries = "1 try" if len(codes) == 1 else f"{len(codes)} tries"
         raise ProviderError("wsl_update_failed",
-            f"`wsl --update` failed {len(codes)} times (exit codes "
+            f"`wsl --update` failed after {tries} (exit codes "
             f"{', '.join(map(str, codes))}). Windows Update may be busy, or "
             "company policy may block WSL.")
 

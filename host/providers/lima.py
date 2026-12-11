@@ -598,7 +598,7 @@ class LimaProvider:
     # Nothing on macOS to turn on: the Virtualization framework is part of the
     # OS, so setup has no remediation step and no restart to gate on. Both
     # steps are dropped from the list rather than shown and skipped -- a Mac
-    # user watching "Turning on Windows features" learns the wrong thing about
+    # user watching "Setting up Windows' Linux support" learns the wrong thing about
     # what this program is doing.
     remediable = False
 

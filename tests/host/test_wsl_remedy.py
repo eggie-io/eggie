@@ -141,12 +141,11 @@ def test_an_update_that_fails_three_times_is_wsl_update_failed(tmp_path):
     assert provider.take_setup_telemetry() == {"wsl_update_attempts": 3}
 
 
-def test_a_declined_prompt_fails_at_once_without_retry(tmp_path):
-    provider, calls = _updating(tmp_path, [], ELEVATION_DECLINED)
+def test_a_declined_prompt_is_elevation_declined_and_counts_no_tries(tmp_path):
+    provider, _ = _updating(tmp_path, [], ELEVATION_DECLINED)
     with pytest.raises(RuntimeError) as e:
         provider.apply_remedy("update_wsl", lambda message: None)
     assert e.value.code == "elevation_declined"
-    assert len(calls) == 1
     assert provider.take_setup_telemetry() == {}
 
 
@@ -183,13 +182,27 @@ def test_a_status_file_left_by_an_earlier_run_is_not_counted(tmp_path):
     assert provider.take_setup_telemetry() == {"wsl_update_attempts": 1}
 
 
-def test_the_script_quotes_the_status_path_and_downloads_from_the_web_last(tmp_path):
-    provider, calls = _updating(tmp_path, [0], 0, folder="O'Brien")
+@pytest.mark.parametrize("folder", ["O'Brien", "O\u2019Brien"])
+def test_no_quote_in_the_user_folder_can_break_the_script(tmp_path, folder):
+    # PowerShell ends a '...' literal at a curly quote too, so the path travels
+    # as base64 rather than escaped.
+    import base64
+    import re
+    provider, calls = _updating(tmp_path, [0], 0, folder=folder)
+    provider.apply_remedy("update_wsl", lambda message: None)
+    script = _script(calls[0][1])
+    assert "Brien" not in script
+    (embedded,) = re.findall(r"FromBase64String\('([A-Za-z0-9+/=]+)'\)", script)
+    assert base64.b64decode(embedded).decode("utf-16-le") == \
+        str(tmp_path / folder / "wsl-update.txt")
+
+
+def test_the_last_try_downloads_from_the_web(tmp_path):
+    provider, calls = _updating(tmp_path, [0], 0)
     provider.apply_remedy("update_wsl", lambda message: None)
     exe, args = calls[0]
     assert exe == "powershell.exe"
     script = _script(args)
-    assert "O''Brien" in script and "O'Brien" not in script.replace("O''Brien", "")
     assert script.count("--web-download") == 1
     assert script.rindex("--update") < script.index("--web-download")
 

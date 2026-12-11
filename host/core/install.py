@@ -520,11 +520,10 @@ _ACTIONS = {
 # different moves, and `elevation_declined` comes from more than one step.
 _CODE_ACTIONS = {
     "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
-                         "usually fixes itself: wait a minute and try this step "
-                         "again. If it keeps failing, restart your computer and "
-                         "try once more.",
+                         "usually fixes itself: wait a minute and try again. If it "
+                         "keeps failing, restart your computer and try once more.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
-                          "this step again and choose Yes when Windows asks.",
+                          "again and choose Yes when Windows asks.",
 }
 
 

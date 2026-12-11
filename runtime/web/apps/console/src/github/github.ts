@@ -90,3 +90,25 @@ export function useCloneRepo() {
     onError: () => void client.invalidateQueries({ queryKey: GITHUB }),
   });
 }
+
+export function useGitHubName(projectId: string, name: string | null, enabled: boolean) {
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  return useQuery({
+    queryKey: [...GITHUB, "name", projectId, name],
+    enabled,
+    queryFn: () => api.get<{ suggested_name: string }>(`/api/projects/${encodeURIComponent(projectId)}/github${query}`),
+    staleTime: 0,
+  });
+}
+
+export function usePutOnGitHub(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      api.post<{ job_id: string }>(`/api/projects/${encodeURIComponent(projectId)}/github`, { name }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["projects"] });
+      void client.invalidateQueries({ queryKey: GITHUB, exact: true });
+    },
+  });
+}

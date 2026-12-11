@@ -37,6 +37,7 @@ export const SCENARIOS = [
   "github-outdated",
   "github-reconnect",
   "github-clone-fails",
+  "github-put-fails",
   "agents-connected",
   "agents-installing",
   "agents-failed",
@@ -93,6 +94,7 @@ function project(id: string, over: Partial<Project> = {}): Project {
     origin: "new",
     ran_ok: true,
     repo: null,
+    remote_elsewhere: false,
     web: [{ url: address(id), service: "web", primary: true }],
     first_run: false,
     job: null,
@@ -184,11 +186,13 @@ export function handlersFor(scenario: Scenario) {
     if (target.status === "started_ok" || target.status === "crash_looping") target.restart_needed = true;
   };
 
+  let putFailed = false;
   function startJob(target: Project, kind: JobKind): Job {
     const id = Math.random().toString(16).slice(2, 14);
     const steps =
       kind === "down" ? ["preparing", "stopping"]
       : kind === "clone" ? ["cloning", "starting", "checking"]
+      : kind === "github" ? ["preparing", "creating", "uploading"]
       : ["preparing", "starting", "checking"];
     const stepMs = target.first_run && kind !== "down" ? 6000 : 2000;
     const job: Job = {
@@ -223,6 +227,19 @@ export function handlersFor(scenario: Scenario) {
       }
       target.job = null;
       job.finished_at = nowSec();
+      if (kind === "github") {
+        // github-put-fails fails the first upload, so Try again can be walked.
+        if (scenario === "github-put-fails" && !putFailed) {
+          putFailed = true;
+          job.state = "failed";
+          job.detail = "GitHub can't be reached. Check the internet connection and try again.";
+          return;
+        }
+        target.repo = `ada/${target.id}`;
+        job.state = "done";
+        job.result = { repo: target.repo };
+        return;
+      }
       if (kind === "down") {
         target.status = "stopped";
         job.state = "done";
@@ -857,6 +874,23 @@ export function handlersFor(scenario: Scenario) {
       return HttpResponse.json({ job_id: job.job_id, id: created.id }, { status: 202 });
     }),
 
+    http.get("/api/projects/:id/github", ({ params, request }) => {
+      const denied = guard();
+      if (denied) return denied;
+      const typed = new URL(request.url).searchParams.get("name");
+      return HttpResponse.json({ suggested_name: typed ? `${typed}-2` : String(params.id) });
+    }),
+    http.post("/api/projects/:id/github", async ({ params, request }) => {
+      const denied = guard();
+      if (denied) return denied;
+      const target = find(String(params.id));
+      if (!target) return notFound(String(params.id));
+      const { name } = (await request.json()) as { name: string };
+      // "taken" walks the name-taken path.
+      if (name === "taken") return refuse("github_name_taken", "You already have a repository called taken on GitHub. Try taken-2.", 409);
+      const job = startJob(target, "github");
+      return HttpResponse.json({ job_id: job.job_id }, { status: 202 });
+    }),
     http.get("/api/projects", async () => {
       if (scenario === "lost-mid-use") return expired();
       const denied = guard();

@@ -398,3 +398,13 @@ def test_preflight_runs_again_after_a_dead_end(tmp_path):
                  {"fetch_image": lambda emit: None, "bootstrap": lambda: None,
                   "connect": lambda: None, "verify": lambda: None})
     assert [e.status for e in events if e.step == "preflight"] == ["running", "done"]
+
+
+def test_a_launch_that_was_itself_reopened_does_not_reopen_setup_again(tmp_path):
+    # Otherwise a user who never turns virtualization on gets setup at every
+    # sign-in, even after choosing a cloud kitchen.
+    provider = FakeProvider(diagnosis=Diagnosis([VIRT_OFF]))
+    with pytest.raises(DeadEnd):
+        run(build(provider, tmp_path, reopen_after_dead_end=False),
+            InstallState(tmp_path / "state.json"), {})
+    assert provider.resumed_with is None

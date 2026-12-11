@@ -70,6 +70,16 @@ def test_setup_reports_a_dead_end_in_plain_language(monkeypatch):
     assert "Traceback" not in result.stdout, "non-technical users must not see a stack trace"
 
 
+def test_a_resumed_setup_that_dead_ends_does_not_reopen_itself(monkeypatch):
+    blocked = Diagnosis([CheckResult("CPU virtualization available", False, "x",
+                                     code="cpu_virtualization_off")])
+    provider = StubProvider(blocked)
+    monkeypatch.setattr(cli, "_provider_factory", lambda: provider)
+    result = runner.invoke(cli.app, ["setup", "--headless", "--resume"])
+    assert result.exit_code == 1
+    assert provider.resumed_with is None
+
+
 def test_setup_registers_resume_and_asks_for_a_restart(monkeypatch):
     provider = StubProvider(reboot=True)
     monkeypatch.setattr(cli, "_provider_factory", lambda: provider)

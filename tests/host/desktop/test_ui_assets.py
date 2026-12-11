@@ -208,6 +208,7 @@ def test_a_dead_end_offers_check_again_and_never_start_over():
     assert 'data-action="start-install"' in screen
     assert 'data-action="open-help"' in screen
     assert 'data-action="start-over"' not in screen and "data-retry" not in screen
+    assert 'data-action="go-home"' in screen, "a user who picks a cloud kitchen instead needs a way out"
     assert re.search(r'<details class="log"[^>]*data-when="message"', screen)
     assert "data-rows" in screen
     js = (UI / "app.js").read_text()

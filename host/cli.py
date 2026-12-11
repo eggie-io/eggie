@@ -494,6 +494,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
             template_dir=VERIFY_TEMPLATE,
             domain=constants.DEFAULT_DOMAIN,
             exe_path=_sys.executable,
+            reopen_after_dead_end=not resume,
         )
 
     if not headless:

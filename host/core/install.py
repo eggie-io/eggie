@@ -578,7 +578,7 @@ _CODE_ACTIONS = {
 
 
 def default_steps(provider, *, cache_dir, template_dir: Path, domain,
-                  exe_path: str) -> list[Step]:
+                  exe_path: str, reopen_after_dead_end: bool = True) -> list[Step]:
     from .download import fetch
 
     # None when the VM platform fetches its own guest image -- Lima names it in
@@ -611,8 +611,10 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
             preflight_step(provider)
         except DeadEnd as e:
             # The fix is a trip into the firmware settings, so the user comes
-            # back through a restart: land them in setup, as the help page says.
-            if any(c.code == "cpu_virtualization_off" for c in e.checks):
+            # back through a restart. Once only: a reopened launch that still
+            # dead-ends would otherwise reopen setup at every sign-in.
+            if reopen_after_dead_end and any(
+                    c.code == "cpu_virtualization_off" for c in e.checks):
                 provider.register_resume(exe_path)
             raise
 

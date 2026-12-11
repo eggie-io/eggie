@@ -21,5 +21,10 @@ div.repo { cursor: default; }
 .rename { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-1); }
 .open { margin-left: auto; }
 .more { align-self: flex-start; }
-.badgeLink { display: inline-flex; min-width: 0; text-decoration: none; color: inherit; border-radius: var(--radius-sm); }
+.badgeLink {
+  display: inline-flex; min-width: 0; max-width: 100%; text-decoration: none; color: inherit; border-radius: var(--radius-sm);
+}
+/* A long repository name is cut short; the link's title still shows it whole. */
+.badge { min-width: 0; max-width: min(100%, 280px); }
+.badgeText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .badgeLink:hover { opacity: .8; }

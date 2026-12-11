@@ -10,12 +10,15 @@ export function RepoBadge({ repo }: { repo: string }) {
       className={s.badgeLink}
       href={url}
       aria-label={`Open ${repo} on GitHub`}
+      title={repo}
       onClick={(event) => {
         event.preventDefault();
         openExternal(url);
       }}
     >
-      <Badge icon="github">GitHub · {repo}</Badge>
+      <Badge icon="github" className={s.badge}>
+        <span className={s.badgeText}>GitHub · {repo}</span>
+      </Badge>
     </a>
   );
 }

@@ -10,7 +10,7 @@ from typing import Callable, TextIO
 from .api import ApiClient, default_client
 from .constants import GUEST_PROJECTS
 from .errors import EggieError
-from .project import docker_gid, project_of, require_id
+from .project import project_of, require_id
 
 
 def run_git(argv: list[str], env: dict) -> subprocess.CompletedProcess:
@@ -24,7 +24,6 @@ class Env:
     root: Path = Path(GUEST_PROJECTS)
     cwd: Path = field(default_factory=Path.cwd)
     client: Callable[[], ApiClient] = default_client
-    gid: Callable[[], int] = docker_gid
     git: Callable[[list[str], dict], subprocess.CompletedProcess] = run_git
     out: TextIO = field(default_factory=lambda: sys.stdout)
     err: TextIO = field(default_factory=lambda: sys.stderr)

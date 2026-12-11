@@ -91,12 +91,15 @@ export function useCloneRepo() {
   });
 }
 
+// `existing`: origin already points at this GitHub repository; the upload goes there.
+export type RepoName = { suggested_name: string; existing: string | null };
+
 export function useGitHubName(projectId: string, name: string | null, enabled: boolean) {
   const query = name ? `?name=${encodeURIComponent(name)}` : "";
   return useQuery({
     queryKey: [...GITHUB, "name", projectId, name],
     enabled,
-    queryFn: () => api.get<{ suggested_name: string }>(`/api/projects/${encodeURIComponent(projectId)}/github${query}`),
+    queryFn: () => api.get<RepoName>(`/api/projects/${encodeURIComponent(projectId)}/github${query}`),
     staleTime: 0,
   });
 }

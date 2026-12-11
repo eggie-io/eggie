@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 
-from ..domain.github_publish import (MAX_FILE_BYTES, ignore_text, name_candidates,
-                                     push_problem, secret_paths, valid_repo_name)
-from ..errors import Conflict, Invalid, Upstream
+from ..domain.github_publish import (MAX_FILE_BYTES, ignore_text, last_line,
+                                     name_candidates, push_problem, secret_paths,
+                                     valid_repo_name)
+from ..errors import Conflict, EggieError, Invalid, Upstream
 from ..infra.github import (GitHubError, GitHubUnavailable, auth_failed, git_argv,
-                            origin_url, redact, repo_from_url, uploaded)
+                            https_remote, origin_url, redact, repo_from_url, uploaded)
 from .github_link import GitHubLink, github_down, reconnect_needed
 from .jobs import JobFailed
 from .lifecycle import LifecycleService
@@ -40,8 +42,17 @@ class GitHubPublish:
     def suggestion(self, project_id: str, name: str | None) -> dict:
         self._loader.require(project_id)
         token = self._link.require_token()
+        existing = self._github_origin(self._loader.dir(project_id))
+        if existing:
+            return {"suggested_name": existing.split("/")[1], "existing": existing}
         base = name if name and valid_repo_name(name) else project_id
-        return {"suggested_name": self._free_name(token, name_candidates(base))}
+        return {"suggested_name": self._free_name(token, name_candidates(base)),
+                "existing": None}
+
+    @staticmethod
+    def _github_origin(folder: Path) -> str | None:
+        url = origin_url(folder)
+        return repo_from_url(url) if url else None
 
     def start(self, project_id: str, name: str) -> dict:
         self._loader.require(project_id)
@@ -58,6 +69,9 @@ class GitHubPublish:
                            "Git server other than GitHub.")
         if existing and uploaded(folder):
             raise Conflict("already_on_github", f"This project is already on GitHub as {existing}.")
+        if existing and name.lower() != existing.split("/")[1]:
+            raise Conflict("github_origin_set", f"This project already points at {existing} "
+                           "on GitHub, so Eggie uploads it there.")
         token = self._link.require_token()
         identity = self._link.identity()
         if existing is None and self._exists(token, f"{identity['login']}/{name}"):
@@ -71,12 +85,26 @@ class GitHubPublish:
             try:
                 write.phase("preparing")
                 branch = self._prepare(folder, identity)
-                full_name = existing
-                if full_name is None:
+                if existing is None:
+                    # origin first: a create whose answer is lost is still on record,
+                    # so the retry finds the repository instead of making another.
+                    full_name = f"{identity['login']}/{name}"
+                    self._git(folder, "remote", "add", "origin", https_remote(full_name),
+                              what="connect the repository")
                     write.phase("creating")
-                    full_name = self._create(token, name)
-                    self._git(folder, "remote", "add", "origin",
-                              f"https://github.com/{full_name}.git", what="connect the repository")
+                    full_name = self._create(folder, token, name)
+                else:
+                    full_name = existing
+                    # An ssh or credential-carrying URL would bypass Eggie's sign-in.
+                    self._git(folder, "remote", "set-url", "origin", https_remote(existing),
+                              what="connect the repository")
+                    if not self._exists_in_job(token, existing):
+                        if existing.split("/")[0] != identity["login"].lower():
+                            raise JobFailed(f"{existing} isn't on GitHub, or your account can't "
+                                            "see it. Ask your coding agent to fix where this "
+                                            "project uploads to, then try again.")
+                        write.phase("creating")
+                        full_name = self._create(folder, token, existing.split("/")[1])
                 write.phase("uploading")
                 self._push(folder, branch, token)
                 return {"repo": full_name}
@@ -105,6 +133,12 @@ class GitHubPublish:
                 raise reconnect_needed() from None
             raise Upstream("github_error", f"GitHub would not answer: {e.message or e.code}") from None
 
+    def _exists_in_job(self, token: str, full_name: str) -> bool:
+        try:
+            return self._exists(token, full_name)
+        except EggieError as e:
+            raise JobFailed(e.message) from None
+
     def _git(self, folder: Path, *args: str, what: str) -> str:
         result = self._runner.exec(git_argv(folder, *args))
         if not result.ok:
@@ -120,11 +154,7 @@ class GitHubPublish:
             raise JobFailed("This project's Git is not on a branch, so Eggie can't upload it. "
                             "Ask your coding agent to switch it back to its main branch, "
                             "then try again.")
-        ignore = folder / ".gitignore"
-        current = ignore.read_text() if ignore.is_file() else None
-        text = ignore_text(current)
-        if text is not None:
-            ignore.write_text(text)
+        self._extend_ignore(folder)
         self._git(folder, "add", "-A", what="collect the project's files")
 
         staged = [p for p in self._git(folder, "ls-files", "-z", what="list the files")
@@ -157,12 +187,30 @@ class GitHubPublish:
                       what="save the project's files")
         return branch.stdout.strip()
 
-    def _create(self, token: str, name: str) -> str:
+    @staticmethod
+    def _extend_ignore(folder: Path) -> None:
+        ignore = folder / ".gitignore"
+        try:
+            text = ignore_text(ignore.read_text() if ignore.is_file() else None)
+            if text is None:
+                return
+            # Replaced, not written in place: an agent's file may be read-only to
+            # this uid while the folder itself is group-writable.
+            tmp = folder / f".gitignore.eggie-{uuid.uuid4().hex[:8]}"
+            tmp.write_text(text)
+            os.replace(tmp, ignore)
+        except (OSError, UnicodeDecodeError) as e:
+            raise JobFailed(f"Eggie couldn't update this project's .gitignore ({e}). Ask your "
+                            "coding agent to make it writable, then try again.") from None
+
+    def _create(self, folder: Path, token: str, name: str) -> str:
         try:
             return self._github.create_repo(token, name)["full_name"]
         except GitHubUnavailable:
+            # Kept: GitHub may have made the repository before the answer was lost.
             raise JobFailed(OFFLINE) from None
         except GitHubError as e:
+            self._runner.exec(git_argv(folder, "remote", "remove", "origin"))
             if e.code == "name_taken":
                 raise JobFailed(f"A repository called {name} appeared on your GitHub meanwhile. "
                                 "Pick another name and try again.") from None
@@ -187,5 +235,8 @@ class GitHubPublish:
                             "out of Git, then try again.")
         if problem == "offline":
             raise JobFailed(OFFLINE)
-        last = output.splitlines()[-1] if output else "no answer"
-        raise JobFailed(f"GitHub refused the upload: {last}")
+        if problem == "rejected":
+            raise JobFailed("The repository on GitHub already has changes this project doesn't, "
+                            "so nothing was uploaded. Ask your coding agent to bring them in, "
+                            "then try again.")
+        raise JobFailed(f"GitHub refused the upload: {last_line(output)}")

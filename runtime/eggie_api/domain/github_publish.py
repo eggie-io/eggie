@@ -51,7 +51,19 @@ def push_problem(output: str) -> str:
     lowered = output.lower()
     if "gh001" in lowered or "large files detected" in lowered:
         return "too_big"
+    if "[rejected]" in lowered or "fetch first" in lowered or "non-fast-forward" in lowered:
+        return "rejected"
     if "could not resolve host" in lowered or "failed to connect" in lowered \
             or "timed out" in lowered:
         return "offline"
     return "other"
+
+
+def last_line(output: str) -> str:
+    """The line of git's output worth showing: an error over the summary under it."""
+    lines = [line.strip() for line in output.splitlines()
+             if line.strip() and not line.strip().startswith("hint:")]
+    for line in reversed(lines):
+        if line.startswith(("remote: error:", "! [")):
+            return line
+    return lines[-1] if lines else "no answer"

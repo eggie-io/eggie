@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button, Modal, Notice, TextField } from "@eggie/ui";
 import { ApiError } from "../../api/client";
-import { useGitHub, useGitHubName, usePutOnGitHub } from "../../github/github";
+import { invalidateGitHub, useGitHub, useGitHubName, usePutOnGitHub } from "../../github/github";
 import { githubView } from "../../github/view";
 import { useConnectSteps } from "./ConnectSteps";
 import s from "./GitHubModal.module.css";
@@ -21,6 +22,13 @@ export function PutOnGitHubModal({ projectId, open, onClose, onStarted }: {
   // A taken name asks again from the typed name, so the suggestion follows it.
   const [basis, setBasis] = useState<string | null>(null);
   const suggestion = useGitHubName(projectId, basis, ready);
+  const client = useQueryClient();
+  const lost = suggestion.error instanceof ApiError && ["github_reconnect", "github_not_connected"].includes(suggestion.error.code);
+  // The API has already marked the connection; refetch so the connect steps show.
+  useEffect(() => {
+    if (lost) void invalidateGitHub(client);
+  }, [lost, client]);
+  const existing = suggestion.data?.existing ?? null;
   // null until the user types: the field then follows the latest suggestion.
   const [typed, setTyped] = useState<string | null>(null);
   const name = typed ?? suggestion.data?.suggested_name ?? null;
@@ -66,10 +74,14 @@ export function PutOnGitHubModal({ projectId, open, onClose, onStarted }: {
           submit();
         }}
       >
-        <p>Eggie makes a private repository on your GitHub and uploads this project to it.</p>
+        {existing ? (
+          <p>This project already points at <strong>{existing}</strong>. Eggie uploads it there.</p>
+        ) : (
+          <p>Eggie makes a private repository on your GitHub and uploads this project to it.</p>
+        )}
         {suggestion.isError ? (
           <Notice tone="danger">{suggestion.error.message}</Notice>
-        ) : (
+        ) : existing ? null : (
           <TextField
             label="Repository name"
             value={name ?? ""}

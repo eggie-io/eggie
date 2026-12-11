@@ -878,7 +878,7 @@ export function handlersFor(scenario: Scenario) {
       const denied = guard();
       if (denied) return denied;
       const typed = new URL(request.url).searchParams.get("name");
-      return HttpResponse.json({ suggested_name: typed ? `${typed}-2` : String(params.id) });
+      return HttpResponse.json({ suggested_name: typed ? `${typed}-2` : String(params.id), existing: null });
     }),
     http.post("/api/projects/:id/github", async ({ params, request }) => {
       const denied = guard();

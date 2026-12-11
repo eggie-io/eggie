@@ -13,7 +13,7 @@ from eggie_api.infra.runner import Completed, LocalRunner
 from eggie_api.rest.app import create_app
 from eggie_api.services.github_link import GitHubLink
 from tests.runtime.api.conftest import AUTH, BROWSER, FakeProbe
-from tests.runtime.api.fake_github import CODE, TOKEN, USER, FakeGitHub
+from tests.runtime.api.fake_github import CODE, TOKEN, USER, FakeGitHub, err
 from tests.runtime.api.test_api_public import ORIGIN
 
 REMOTE = "https://github.com/octo/app.git"
@@ -154,7 +154,7 @@ def test_a_file_over_100_mb_stops_before_anything_is_created(env):
 
 
 def test_a_retry_after_a_failed_upload_only_uploads(env):
-    services, github, _ = make(env, GitRunner(OFFLINE, OK), repo_exists=[False],
+    services, github, _ = make(env, GitRunner(OFFLINE, OK), repo_exists=[False, True],
                                create_repo=[{"full_name": "octo/app"}])
     folder = project(services, env)
     (folder / "index.html").write_text("hi")
@@ -180,7 +180,7 @@ def test_a_taken_name_is_refused_with_a_free_one(env):
 def test_the_suggested_name_is_the_first_free_one(env):
     services, *_ = make(env, GitRunner(), repo_exists=[True, False])
     project(services, env)
-    assert services.github_publish.suggestion("app", None) == {"suggested_name": "app-2"}
+    assert services.github_publish.suggestion("app", None) == {"suggested_name": "app-2", "existing": None}
 
 
 def test_a_gitlab_origin_is_neither_badged_nor_offered(env):
@@ -229,4 +229,85 @@ def test_routes_are_console_only(env):
     browser = TestClient(app, headers={**BROWSER, **ORIGIN})
     browser.post("/api/session", json={"code": code})
     resp = browser.get("/api/projects/app/github")
-    assert resp.json() == {"suggested_name": "app"}, resp.text
+    assert resp.json() == {"suggested_name": "app", "existing": None}, resp.text
+
+
+def test_the_suggestion_names_the_repository_origin_already_points_at(env):
+    services, *_ = make(env, GitRunner())
+    folder = project(services, env)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", REMOTE)
+    assert services.github_publish.suggestion("app", None) == \
+        {"suggested_name": "app", "existing": "octo/app"}
+
+
+def test_a_name_other_than_the_existing_origin_is_refused(env):
+    services, *_ = make(env, GitRunner())
+    folder = project(services, env)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", REMOTE)
+    with pytest.raises(EggieError) as caught:
+        services.github_publish.start("app", "app-2")
+    assert caught.value.code == "github_origin_set" and "octo/app" in caught.value.message
+
+
+def test_a_retry_after_a_lost_create_answer_uploads_to_that_repository(env):
+    services, github, _ = make(env, GitRunner(OK), repo_exists=[False, True],
+                               create_repo=[GitHubUnavailable("timed out")])
+    folder = project(services, env)
+    (folder / "index.html").write_text("hi")
+
+    first = run(services)
+    assert first["state"] == "failed" and "internet" in first["detail"]
+
+    assert run(services)["state"] == "done"
+    assert [c[0] for c in github.calls].count("create_repo") == 1
+    assert payload(services)["repo"] == "octo/app"
+
+
+def test_a_name_taken_inside_the_job_leaves_no_origin_behind(env):
+    services, github, _ = make(env, GitRunner(), repo_exists=[False],
+                               create_repo=[err("name_taken")])
+    folder = project(services, env)
+    (folder / "index.html").write_text("hi")
+    job = run(services)
+    assert job["state"] == "failed" and "Pick another name" in job["detail"]
+    assert "origin" not in git(folder, "remote")
+
+
+def test_a_read_only_gitignore_is_still_extended(env):
+    services, *_ = make(env, GitRunner(OK), repo_exists=[False],
+                        create_repo=[{"full_name": "octo/app"}])
+    folder = project(services, env)
+    ignore = folder / ".gitignore"
+    ignore.write_text("node_modules\n")
+    ignore.chmod(0o444)
+    (folder / ".env").write_text("KEY=secret")
+
+    assert run(services)["state"] == "done"
+    assert ".env" in ignore.read_text()
+    assert ".env" not in git(folder, "ls-files").splitlines()
+
+
+def test_an_ssh_origin_is_uploaded_over_https_with_a_time_limit(env):
+    services, *_ = make(env, GitRunner(OK), repo_exists=[True])
+    folder = project(services, env)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", "git@github.com:octo/app.git")
+    (folder / "a.txt").write_text("1")
+
+    assert run(services)["state"] == "done"
+    assert git(folder, "remote", "get-url", "origin") == REMOTE
+    argv, _ = services.runner.push_calls[0]
+    assert "http.lowSpeedTime=60" in argv
+
+
+def test_a_rejected_upload_says_github_has_other_work(env):
+    rejected = Completed(1, "", "To https://github.com/octo/app.git\n ! [rejected] main -> main (fetch first)\n"
+                                "hint: See the 'Note about fast-forwards' in 'git push --help' for details.")
+    services, *_ = make(env, GitRunner(rejected), repo_exists=[False],
+                        create_repo=[{"full_name": "octo/app"}])
+    project(services, env)
+    job = run(services)
+    assert job["state"] == "failed" and "already has" in job["detail"]
+    assert "hint:" not in job["detail"]

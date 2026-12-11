@@ -1,7 +1,8 @@
 import pytest
 
 from eggie_api.domain.github_publish import (IGNORE_LINES, ignore_text, name_candidates,
-                                             push_problem, secret_paths, valid_repo_name)
+                                             last_line, push_problem, secret_paths,
+                                             valid_repo_name)
 
 
 def test_ignore_text_creates_the_file_with_every_line():
@@ -45,7 +46,22 @@ def test_name_candidates_count_up_from_two():
     ("remote: error: GH001: Large files detected.", "too_big"),
     ("fatal: unable to access 'https://github.com/o/a.git/': Could not resolve host: github.com", "offline"),
     ("fatal: unable to access 'https://github.com/o/a.git/': Failed to connect", "offline"),
-    ("! [rejected] main -> main (fetch first)", "other"),
+    ("remote: error: GH006: Protected branch update failed", "other"),
 ])
 def test_push_problem(output, problem):
     assert push_problem(output) == problem
+
+
+@pytest.mark.parametrize("output", [
+    " ! [rejected]        main -> main (fetch first)",
+    " ! [rejected]        main -> main (non-fast-forward)",
+])
+def test_a_rejected_push_is_its_own_problem(output):
+    assert push_problem(output) == "rejected"
+
+
+def test_the_last_line_shown_skips_git_hints():
+    assert last_line("remote: error: GH006: Protected branch\nerror: failed to push\nhint: x\n") == \
+        "remote: error: GH006: Protected branch"
+    assert last_line("fatal: one\nfatal: two") == "fatal: two"
+    assert last_line("") == "no answer"

@@ -201,6 +201,10 @@ def uploaded(directory: Path) -> bool:
     return " refs/remotes/origin/" in packed
 
 
+def https_remote(full_name: str) -> str:
+    return f"https://github.com/{full_name}.git"
+
+
 def git_argv(directory: Path, *args: str, token: bool = False) -> list[str]:
     # safe.directory: an agent (root on WSL2) may own the folder, not this uid.
     # hooksPath: a project's own hooks (husky, lint) can't run in this container.
@@ -208,8 +212,10 @@ def git_argv(directory: Path, *args: str, token: bool = False) -> list[str]:
             "git", "-C", str(directory), "-c", "safe.directory=*",
             "-c", "core.hooksPath=/dev/null"]
     if token:
+        # A stalled connection must end, or the project stays locked mid-upload.
         argv += ["-c", "credential.helper=",
-                 "-c", f"credential.https://github.com.helper={_HELPER}"]
+                 "-c", f"credential.https://github.com.helper={_HELPER}",
+                 "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
     return [*argv, *args]
 
 

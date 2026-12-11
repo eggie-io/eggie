@@ -234,3 +234,30 @@ def test_a_symlinked_eggie_folder_is_refused(tmp_path):
     assert status != STARTED_OK
     assert "symbolic link" in detail
     assert list(elsewhere.iterdir()) == []
+
+
+def test_a_first_start_on_a_folder_the_api_cannot_enter_repairs_it(tmp_path):
+    project = tmp_path / "blog"
+    project.mkdir(mode=0o600)
+
+    class RepairingProvider(BashProvider):
+        def exec(self, argv, *, root=False, env=None):
+            if argv[:2] == ["/usr/bin/docker", "run"]:
+                project.chmod(0o2775)
+            return super().exec(argv, root=root, env=env)
+
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+    status, detail = compose_up(RepairingProvider(), proj, project, "d.io")
+    assert status == STARTED_OK, detail
+
+
+def test_a_written_overlay_needs_no_repair_on_the_next_start(tmp_path):
+    from eggie_api.infra import permissions
+    project = tmp_path / "blog"
+    project.mkdir()
+    project.chmod(0o2775)
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+
+    compose_up(BashProvider(), proj, project, "d.io")
+
+    assert permissions.needs_repair(project, [".", ".eggie"], tmp_path.stat().st_gid) == []

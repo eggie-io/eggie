@@ -39,12 +39,13 @@ def _compose_argv(directory) -> list[str]:
 def _write_overlay(provider, project: Project, directory, domain: str, *,
                    services=(), secret_names=(), declared=None,
                    file_secrets=None):
-    if Path(directory, ".eggie").is_symlink():
-        return Completed(1, "", f"{directory}/.eggie is a symbolic link; Eggie will not write "
-                                "through it. Remove the link and start the project again.")
+    # After the repair: before it, a folder copied in 0700 can't even be looked into.
     problem = ensure_writable(provider, Path(directory), (".", ".eggie"))
     if problem:
         return Completed(1, "", problem)
+    if Path(directory, ".eggie").is_symlink():
+        return Completed(1, "", f"{directory}/.eggie is a symbolic link; Eggie will not write "
+                                "through it. Remove the link and start the project again.")
     text = overlay_yaml(project, domain, services=services,
                         secret_names=secret_names, declared=declared,
                         file_secrets=file_secrets)
@@ -52,7 +53,7 @@ def _write_overlay(provider, project: Project, directory, domain: str, *,
     # Replaced, not written in place: a copied-in overlay may be read-only.
     tmp = f"{directory}/.eggie/.overlay.yml.tmp"
     return provider.exec(["bash", "-lc",
-                          f"mkdir -p {directory}/.eggie && rm -f {tmp} && echo {encoded} | "
+                          f"umask 002 && mkdir -p {directory}/.eggie && rm -f {tmp} && echo {encoded} | "
                           f"base64 -d > {tmp} && mv -f {tmp} {directory}/.eggie/overlay.yml"],
                          root=True)
 

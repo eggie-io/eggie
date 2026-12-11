@@ -38,7 +38,7 @@ a bare `docker build runtime/web` fails. Release versioning is in `runtime/CLAUD
   - `/p/:id/*` pages render inside `screens/project/ProjectLayout.tsx`: it owns the project menu
     (`ProjectMenu.tsx`; its Secrets and Public address notes come from `menu.ts`'s `menuNotes`) and
     the Public address and Delete dialogs (Analyze is its own page, `AnalyzePage.tsx`,
-    `/p/:id/analyze`). Overview, Files and Secrets render content only, starting with `TitleRow.tsx`. An unknown or deleted id still gets the layout, with a
+    `/p/:id/analyze`). Overview, Files and Secrets render content only, starting with `TitleRow.tsx`: its actions share the title's line and the title is cut short instead; below 600px of row width Restart and Stop show only their icons. An unknown or deleted id still gets the layout, with a
     bare menu. `projects/color.ts`'s `projectColor` gives a project its tile colour, stable per id.
   - `/p/:id/secrets` — the Secrets page; `projects/secrets.ts`'s `nameProblem` mirrors the API's
     name rule. Sections: Requested (name with its hint, value), Your secrets (write-only, typed values visible), Not used by the latest push, Add. While `start_when_ready` is set a notice offers "Start without them" (the ordinary `up`). Start on a project with `secrets_requested > 0` calls `start-when-ready` and lands here. Mock: `?scenario=secrets`, `instance-waiting-secrets`.

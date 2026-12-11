@@ -197,11 +197,27 @@ export function ProjectPage() {
             sub={count > 0 ? `Running · ${count} ${count === 1 ? "address" : "addresses"} open` : "Running"}
             actions={
               <>
-                <Button variant="ghost" icon="refresh" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("restart")}>
-                  Restart
+                <Button
+                  variant="ghost"
+                  icon="refresh"
+                  className={s.iconOnNarrow}
+                  aria-label="Restart"
+                  title="Restart"
+                  disabled={lifecycle.isPending}
+                  onClick={() => lifecycle.mutate("restart")}
+                >
+                  <span className={s.actionLabel}>Restart</span>
                 </Button>
-                <Button variant="secondary" icon="stop" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("down")}>
-                  Stop
+                <Button
+                  variant="secondary"
+                  icon="stop"
+                  className={s.iconOnNarrow}
+                  aria-label="Stop"
+                  title="Stop"
+                  disabled={lifecycle.isPending}
+                  onClick={() => lifecycle.mutate("down")}
+                >
+                  <span className={s.actionLabel}>Stop</span>
                 </Button>
                 {primary && (
                   <Button variant="primary" iconRight="external" onClick={() => openExternal(primary)}>

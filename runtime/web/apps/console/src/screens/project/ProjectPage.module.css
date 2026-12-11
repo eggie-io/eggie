@@ -4,14 +4,26 @@
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .note { font-size: 13px; line-height: 18px; color: var(--ink-2); }
 
-.head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-3); }
-.heading { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.head { container-type: inline-size; }
+.headGrid {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: var(--space-1);
+}
+.headGrid > * { grid-column: 1 / -1; min-width: 0; }
+.headGrid > .title { grid-column: 1; }
+/* A margin, not column-gap: a row with no actions would still lose the gap's width. */
+.headGrid > .actions { grid-column: 2; grid-row: 1; margin-left: var(--space-3); }
 .title {
   margin: 0; font-size: 28px; line-height: 34px; font-weight: 400; letter-spacing: -.02em;
   font-variation-settings: var(--font-wide); color: var(--ink); overflow-wrap: anywhere;
 }
+.titleOneLine { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
-.actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.actions { display: flex; gap: var(--space-2); }
+/* Narrow: Restart and Stop keep only their icons so the actions stay on the title's line. */
+@container (max-width: 600px) {
+  .actions .iconOnNarrow { width: var(--control-md); padding: 0; }
+  .iconOnNarrow .actionLabel { display: none; }
+}
 
 .section { display: flex; flex-direction: column; gap: var(--space-2); }
 .label {
@@ -97,12 +109,6 @@
 .instanceHost { display: block; font: 400 13px/18px var(--font-mono); color: var(--ink-2); overflow-wrap: anywhere; }
 .newInstance { align-self: flex-start; }
 .pushHead { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--ink); }
-
-@media (max-width: 640px) {
-  .head { flex-direction: column; align-items: stretch; }
-  .heading { flex-basis: auto; }
-  .actions { margin-left: 0; }
-}
 
 .leadCode { font: 500 13px/22px var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
 .leadLink { font: 500 13px/22px var(--font-mono); color: var(--accent-ink); overflow-wrap: anywhere; }

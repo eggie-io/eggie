@@ -24,6 +24,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell's Invoke-WebRequest redraws its progress bar per chunk,
+# which can make a large download many times slower. The first signing run
+# spent almost 5 minutes before SimplySign Desktop was installed; the timings
+# logged below show which part it was.
+$ProgressPreference = 'SilentlyContinue'
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 
 # Pinned: a new SimplySign Desktop changes the login it is driven through.
@@ -51,7 +56,12 @@ function Install-SimplySign {
     $msi = Join-Path $env:RUNNER_TEMP "SimplySignDesktop-$ssdVersion.msi"
     if (-not $env:RUNNER_TEMP) { $msi = Join-Path ([IO.Path]::GetTempPath()) "SimplySignDesktop-$ssdVersion.msi" }
     for ($i = 1; ; $i++) {
-        try { Invoke-WebRequest -Uri $ssdUrl -OutFile $msi -UseBasicParsing -TimeoutSec 180; break }
+        try {
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            Invoke-WebRequest -Uri $ssdUrl -OutFile $msi -UseBasicParsing -TimeoutSec 180
+            Write-Host ("Downloaded SimplySign Desktop in {0:n0} s." -f $t.Elapsed.TotalSeconds)
+            break
+        }
         catch {
             if ($i -ge 3) { throw }
             Write-Host "Download attempt $i failed: $($_.Exception.Message)"
@@ -66,11 +76,12 @@ function Install-SimplySign {
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Asseco|Certum') {
         throw "The SimplySign Desktop installer is not validly signed by Asseco/Certum ($($sig.Status))."
     }
+    $t = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
         '/i', "`"$msi`"", '/quiet', '/norestart', 'ALLUSERS=1', 'REBOOT=ReallySuppress')
     if ($p.ExitCode -notin 0, 3010) { throw "SimplySign Desktop did not install (msiexec exit $($p.ExitCode))." }
     if (-not (Test-Path -LiteralPath $ssdExe)) { throw "SimplySign Desktop is not at $ssdExe after installing." }
-    Write-Host "SimplySign Desktop $ssdVersion installed."
+    Write-Host ("SimplySign Desktop $ssdVersion installed in {0:n0} s." -f $t.Elapsed.TotalSeconds)
 }
 
 function Set-UnattendedSettings {

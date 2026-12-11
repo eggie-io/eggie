@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from eggie_api.infra.github import (GitHub, GitHubError, GitHubUnavailable,
-                                    auth_failed, clone_argv, identity_from,
-                                    origin_repo, redact, repo_from_url,
-                                    valid_repo)
+                                    auth_failed, clone_argv, git_argv,
+                                    identity_from, origin_repo, origin_url,
+                                    redact, repo_from_url, uploaded, valid_repo)
 
 
 class Reply:
@@ -152,3 +152,66 @@ def test_a_folder_without_a_readable_origin_has_none(tmp_path):
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "config").write_bytes(b"\xff\xfe[remote")
     assert origin_repo(tmp_path) is None
+
+
+def test_create_repo_sends_private_json_and_returns_the_repo():
+    client, opener = gh(Reply({"full_name": "octo/app"}, 201))
+    assert client.create_repo("tok", "app")["full_name"] == "octo/app"
+    request = opener.requests[0]
+    assert (request.get_method(), request.full_url) == ("POST", "https://api.gh.test/user/repos")
+    assert json.loads(request.data) == {"name": "app", "private": True}
+    assert request.get_header("Content-type") == "application/json"
+
+
+def test_a_name_that_already_exists_is_name_taken():
+    client, _ = gh(http_error(422, {"message": "Repository creation failed.", "errors": [
+        {"resource": "Repository", "field": "name",
+         "message": "name already exists on this account"}]}))
+    with pytest.raises(GitHubError) as caught:
+        client.create_repo("tok", "app")
+    assert caught.value.code == "name_taken"
+
+
+def test_another_422_is_not_name_taken():
+    client, _ = gh(http_error(422, {"message": "Validation Failed", "errors": [
+        {"message": "name is too long"}]}))
+    with pytest.raises(GitHubError) as caught:
+        client.create_repo("tok", "app")
+    assert caught.value.code == "http_422" and "too long" in caught.value.message
+
+
+def test_repo_exists_is_false_on_404_and_true_on_200():
+    client, opener = gh(http_error(404, {"message": "Not Found"}), Reply({"id": 1}))
+    assert client.repo_exists("tok", "octo/app") is False
+    assert client.repo_exists("tok", "octo/app") is True
+    assert opener.requests[0].full_url == "https://api.gh.test/repos/octo/app"
+
+
+def test_uploaded_needs_a_remote_tracking_ref(tmp_path):
+    git = tmp_path / ".git"
+    git.mkdir()
+    (git / "config").write_text('[remote "origin"]\n\turl = https://github.com/octo/app.git\n')
+    assert origin_url(tmp_path) == "https://github.com/octo/app.git"
+    assert not uploaded(tmp_path)
+    (git / "refs" / "remotes" / "origin").mkdir(parents=True)
+    assert not uploaded(tmp_path)
+    (git / "packed-refs").write_text("# pack-refs\nabc123 refs/remotes/origin/main\n")
+    assert uploaded(tmp_path)
+    (git / "packed-refs").unlink()
+    (git / "refs" / "remotes" / "origin" / "main").write_text("abc123\n")
+    assert uploaded(tmp_path)
+
+
+def test_git_argv_runs_with_a_shared_umask_and_no_hooks():
+    argv = git_argv(Path("/p/app"), "status")
+    assert argv[:3] == ["sh", "-c", 'umask 002 && exec "$@"']
+    assert argv[argv.index("git"):argv.index("git") + 3] == ["git", "-C", "/p/app"]
+    assert "safe.directory=*" in argv and "core.hooksPath=/dev/null" in argv
+    assert argv[-1] == "status"
+    assert not any("credential" in word for word in argv)
+
+
+def test_git_argv_with_token_keeps_it_out_of_argv():
+    argv = git_argv(Path("/p/app"), "push", "-u", "origin", "main", token=True)
+    assert "$EGGIE_GH_TOKEN" in " ".join(argv)
+    assert argv[-4:] == ["push", "-u", "origin", "main"]

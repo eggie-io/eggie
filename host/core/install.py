@@ -97,6 +97,9 @@ class Step:
     # of with nothing. Only the two download steps set it; every other step,
     # and every toy step in the tests, keeps the no-argument signature.
     progress: bool = False
+    # When true, `run` is called with a `say(message)` callable that replaces
+    # the row's "Working…" with the message. Exclusive with `progress`.
+    says: bool = False
 
 
 # Shown when RunOnce relaunches setup at logon: a window that opens by itself
@@ -184,7 +187,12 @@ def run_install(steps: list[Step], state: InstallState,
             continue
         report(Progress(step.name, "running"))
         try:
-            message = step.run(_emitter(step.name, report)) if step.progress else step.run()
+            if step.progress:
+                message = step.run(_emitter(step.name, report))
+            elif step.says:
+                message = step.run(lambda text: report(Progress(step.name, "running", text)))
+            else:
+                message = step.run()
         except RebootRequired:
             # The reboot itself satisfies the gate; resuming must step past it.
             state.mark(step.name)
@@ -195,7 +203,8 @@ def run_install(steps: list[Step], state: InstallState,
             raise
         except Exception as e:
             report(Progress(step.name, "failed", str(e)))
-            raise InstallError(step.name, str(e), step.action) from e
+            action = _CODE_ACTIONS.get(getattr(e, "code", None), step.action)
+            raise InstallError(step.name, str(e), action) from e
         # An always-run step is never persisted: recording it would claim a
         # proof that is only valid for the run that produced it.
         if not step.always_run:
@@ -241,9 +250,9 @@ def preflight_step(provider) -> None:
             next((c.code for c in dead if c.code), None))
 
 
-def remediate_step(provider) -> None:
+def remediate_step(provider, say: Callable[[str], None]) -> None:
     for check in provider.preflight().fixable:
-        provider.apply_remedy(check.remedy)
+        provider.apply_remedy(check.remedy, say)
 
 
 def reboot_gate_step(provider) -> None:
@@ -474,8 +483,8 @@ def finish_step(location, terminal: str) -> str:
 
 _ACTIONS = {
     "preflight": "This computer could not be checked. Restart it and run setup again.",
-    "remediate": "Windows features could not be turned on. Run setup again and "
-                 "choose Yes when Windows asks for permission.",
+    "remediate": "Windows features could not be turned on. Restart the computer "
+                 "and run setup again.",
     "reboot_gate": "Restart the computer and run setup again.",
     "fetch_image": "The Linux image could not be downloaded — the internet "
                    "connection was unavailable. Run setup again and the download "
@@ -507,6 +516,16 @@ _ACTIONS = {
               "second time, open the log, use Copy log and send us the text.",
 }
 
+# Wins over the step's action: one step can fail for causes that need
+# different moves, and `elevation_declined` comes from more than one step.
+_CODE_ACTIONS = {
+    "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
+                         "usually fixes itself: wait a minute and try again. If it "
+                         "keeps failing, restart your computer and try once more.",
+    "elevation_declined": "Windows asked for permission and it wasn't given. Try "
+                          "again and choose Yes when Windows asks.",
+}
+
 
 def default_steps(provider, *, cache_dir, template_dir: Path, domain,
                   exe_path: str) -> list[Step]:
@@ -533,9 +552,9 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
         reboot_gate_step(provider)
 
     def step(name: str, run, *, always_run: bool = False, label: str = "",
-             progress: bool = False) -> Step:
+             progress: bool = False, says: bool = False) -> Step:
         return Step(name, run, always_run=always_run, action=_ACTIONS.get(name, ""),
-                    label=label, progress=progress)
+                    label=label, progress=progress, says=says)
 
     steps = [step("preflight", lambda: preflight_step(provider))]
     # What the VM platform itself needs, which on macOS is Lima. None on
@@ -550,7 +569,7 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
     # wait for, and a step list that showed both would be describing Windows.
     if provider.remediable:
         steps += [
-            step("remediate", lambda: remediate_step(provider)),
+            step("remediate", lambda say: remediate_step(provider, say), says=True),
             step("reboot_gate", gate),
         ]
     # Only the steps above may be remembered across runs: they are facts about

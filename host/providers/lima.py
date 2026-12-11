@@ -576,11 +576,14 @@ class LimaProvider:
 
         return Runtime(f"Installing Lima {lima_install.LIMA_VERSION}", install)
 
-    def apply_remedy(self, remedy: str) -> None:
+    def apply_remedy(self, remedy: str, say) -> None:
         raise ValueError(f"unknown remedy: {remedy}")
 
     def reboot_required(self) -> bool:
         return False   # no OS features to enable; Lima needs no restart
+
+    def take_setup_telemetry(self) -> dict[str, int]:
+        return {}
 
     def reboot(self) -> None:
         """Restart macOS now.
@@ -595,7 +598,7 @@ class LimaProvider:
     # Nothing on macOS to turn on: the Virtualization framework is part of the
     # OS, so setup has no remediation step and no restart to gate on. Both
     # steps are dropped from the list rather than shown and skipped -- a Mac
-    # user watching "Turning on Windows features" learns the wrong thing about
+    # user watching "Setting up Windows' Linux support" learns the wrong thing about
     # what this program is doing.
     remediable = False
 

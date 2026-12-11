@@ -25,13 +25,16 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `app_first_launch` | none |
 | `app_launch` | `background`: launched hidden at login |
 | `env_setup_started` | none |
-| `env_setup_step_failed` | `step`, `error_code` |
-| `env_setup_succeeded` | `duration_sec` |
+| `env_setup_step_failed` | `step`, `error_code`; `wsl_update_attempts` (below) |
+| `env_setup_succeeded` | `duration_sec`; `wsl_update_attempts` (below) |
 | `signup_screen_shown` | none (sent by the VM on behalf of the console) |
 | `signup_started` | `method`: `new` or `existing` (same) |
 | `signup_completed` | `method`: `new` or `existing`; the app's sign-in was approved |
 | `place_chosen` | `place`: `cloud` or `computer`, pressed on "Where should your projects live?" |
 | `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), and a cleaned `message` |
+
+`wsl_update_attempts` (Windows, 1–3) is how many tries `wsl --update` took; it is sent only when
+the update ran in that setup run. Setup retries it twice on its own, behind one permission prompt.
 
 `step` is one of `preflight`, `install_runtime` (macOS), `remediate`, `reboot_gate` (Windows),
 `fetch_image` (Windows), `create_vm`, `ssh_alias` (macOS), `bootstrap`, `connect`, `verify`,
@@ -51,7 +54,7 @@ catalogued yet".
 | `macos_too_old` | preflight | macOS older than 13. |
 | `elevation_declined` | remediate, create_vm | The user dismissed the Windows administrator prompt (turning on WSL features, or forwarding a port). |
 | `wsl_features_failed` | remediate | `wsl --install --no-distribution` (turning on Virtual Machine Platform / WSL) failed. |
-| `wsl_update_failed` | remediate | `wsl --update` (installing Store WSL) failed. |
+| `wsl_update_failed` | remediate | `wsl --update` (installing Store WSL) failed after up to three tries, or could not be run. |
 | `download_failed` | fetch_image, install_runtime | The Ubuntu image or the Lima download could not be fetched (network). |
 | `checksum_mismatch` | fetch_image, install_runtime | A download finished but its SHA-256 did not match. |
 | `lima_unsupported_cpu` | install_runtime | No Lima build for this Mac's processor. |

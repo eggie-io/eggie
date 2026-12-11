@@ -10,7 +10,12 @@ from host.desktop.api import DesktopApi
 
 
 class FakeProvider:
-    pass
+    def __init__(self, telemetry=None):
+        self._telemetry = telemetry or {}
+
+    def take_setup_telemetry(self):
+        taken, self._telemetry = self._telemetry, {}
+        return taken
 
 
 def _api(tmp_path, steps, pushed):
@@ -112,9 +117,9 @@ def test_resume_is_registered_before_the_machine_goes_down(tmp_path):
     assert order == ["register", "reboot"]
 
 
-def _reporting(tmp_path, steps, events, clock=None):
+def _reporting(tmp_path, steps, events, clock=None, provider=None):
     kwargs = {"clock": clock} if clock else {}
-    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"),
+    api = DesktopApi(provider or FakeProvider(), InstallState(tmp_path / "s.json"),
                      push=lambda e: None, probe_fn=lambda p: Readiness(),
                      steps_factory=lambda: steps, events=events.sender, **kwargs)
     api.start_install()
@@ -153,3 +158,21 @@ def test_success_reports_whole_seconds(tmp_path, events):
     sent = _reporting(tmp_path, [Step("preflight", lambda: None)], events,
                       clock=lambda: next(times))
     assert sent == [("env_setup_started", {}), ("env_setup_succeeded", {"duration_sec": 42})]
+
+
+def test_the_ending_event_carries_what_the_provider_learned(tmp_path, events):
+    times = iter([100.0, 142.7])
+    sent = _reporting(tmp_path, [Step("preflight", lambda: None)], events,
+                      clock=lambda: next(times),
+                      provider=FakeProvider({"wsl_update_attempts": 2}))
+    assert sent[-1] == ("env_setup_succeeded",
+                        {"duration_sec": 42, "wsl_update_attempts": 2})
+
+
+def test_a_failed_step_event_carries_what_the_provider_learned(tmp_path, events):
+    steps = [Step("remediate", lambda: None),
+             Step("create_vm", _raises(ProviderError("vm_import_failed", "import failed")))]
+    sent = _reporting(tmp_path, steps, events,
+                      provider=FakeProvider({"wsl_update_attempts": 1}))
+    assert sent[-1] == ("env_setup_step_failed", {"step": "create_vm",
+                        "error_code": "vm_import_failed", "wsl_update_attempts": 1})

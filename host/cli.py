@@ -545,7 +545,8 @@ def setup(resume: bool = typer.Option(False, "--resume"),
             typer.echo(progress.message)
 
     def failed(step: str, e: Exception) -> None:
-        events.send("env_setup_step_failed", {"step": step, "error_code": error_code(e)})
+        events.send("env_setup_step_failed", {"step": step, "error_code": error_code(e),
+                                              **provider.take_setup_telemetry()})
 
     if resume:
         typer.echo(RESUME_NOTICE)
@@ -573,7 +574,8 @@ def setup(resume: bool = typer.Option(False, "--resume"),
         raise typer.Exit(code=1)
     finally:
         events.flush()
-    events.send("env_setup_succeeded", {"duration_sec": int(time.monotonic() - started)})
+    events.send("env_setup_succeeded", {"duration_sec": int(time.monotonic() - started),
+                                        **provider.take_setup_telemetry()})
     events.flush()
     _open_at_login_once(root)
 

@@ -87,7 +87,7 @@ def test_default_install_dir_is_importable_without_circular_import():
     assert callable(default_install_dir) and callable(_default_facts)
 
 
-def test_elevation_and_remedy_failures_carry_catalogued_codes():
+def test_elevation_and_remedy_failures_carry_catalogued_codes(tmp_path):
     declined = make(elevator=lambda exe, args: ELEVATION_DECLINED)
     with pytest.raises(RuntimeError) as e:
         declined.apply_remedy("enable_wsl_features")
@@ -95,5 +95,132 @@ def test_elevation_and_remedy_failures_carry_catalogued_codes():
     for remedy, code in (("enable_wsl_features", "wsl_features_failed"),
                          ("update_wsl", "wsl_update_failed")):
         with pytest.raises(RuntimeError) as e:
-            make(elevator=lambda exe, args: 1).apply_remedy(remedy)
+            make(install_dir=tmp_path / "vm",
+                 elevator=lambda exe, args: 1).apply_remedy(remedy, lambda m: None)
         assert e.value.code == code
+
+
+def _updating(tmp_path, codes, returns, *, folder="vm", between=None):
+    """A provider whose elevated PowerShell records `codes` as its tries."""
+    install_dir = tmp_path / folder / "vm"
+    status = install_dir.parent / "wsl-update.txt"
+    calls = []
+
+    def elevator(exe, args):
+        calls.append((exe, args))
+        for i, code in enumerate(codes):
+            with status.open("a") as f:
+                f.write(f"{code}\n")
+            if between and i == 0:
+                between()
+        return returns
+
+    return make(install_dir=install_dir, elevator=elevator), calls
+
+
+def _script(args):
+    import base64
+    return base64.b64decode(args[args.index("-EncodedCommand") + 1]).decode("utf-16-le")
+
+
+def test_an_update_that_works_on_the_second_try_passes(tmp_path):
+    provider, calls = _updating(tmp_path, [1, 0], 0)
+    provider.apply_remedy("update_wsl", lambda message: None)
+    assert len(calls) == 1, "every try must run behind the one permission prompt"
+    assert provider.take_setup_telemetry() == {"wsl_update_attempts": 2}
+    assert provider.take_setup_telemetry() == {}, \
+        "a later run in the same session must not report this update again"
+
+
+def test_an_update_that_fails_three_times_is_wsl_update_failed(tmp_path):
+    provider, _ = _updating(tmp_path, [1, 1, 1], 1)
+    with pytest.raises(RuntimeError) as e:
+        provider.apply_remedy("update_wsl", lambda message: None)
+    assert e.value.code == "wsl_update_failed"
+    assert "1, 1, 1" in str(e.value)
+    assert provider.take_setup_telemetry() == {"wsl_update_attempts": 3}
+
+
+def test_a_declined_prompt_is_elevation_declined_and_counts_no_tries(tmp_path):
+    provider, _ = _updating(tmp_path, [], ELEVATION_DECLINED)
+    with pytest.raises(RuntimeError) as e:
+        provider.apply_remedy("update_wsl", lambda message: None)
+    assert e.value.code == "elevation_declined"
+    assert provider.take_setup_telemetry() == {}
+
+
+def test_a_powershell_that_wrote_nothing_fails_with_its_code(tmp_path):
+    provider, _ = _updating(tmp_path, [], 5)
+    with pytest.raises(RuntimeError) as e:
+        provider.apply_remedy("update_wsl", lambda message: None)
+    assert e.value.code == "wsl_update_failed"
+    assert "code 5" in str(e.value)
+    assert provider.take_setup_telemetry() == {}
+
+
+def test_the_row_says_it_is_trying_again_while_it_waits(tmp_path):
+    import threading
+
+    from host.providers.wsl2 import RETRYING
+    said = []
+    heard = threading.Event()
+
+    def say(message):
+        said.append(message)
+        heard.set()
+
+    provider, _ = _updating(tmp_path, [1, 0], 0, between=lambda: heard.wait(5))
+    provider.apply_remedy("update_wsl", say)
+    assert said == [RETRYING]
+
+
+def test_a_status_file_left_by_an_earlier_run_is_not_counted(tmp_path):
+    provider, _ = _updating(tmp_path, [0], 0)
+    (tmp_path / "vm" / "wsl-update.txt").parent.mkdir(parents=True)
+    (tmp_path / "vm" / "wsl-update.txt").write_text("1\n1\n")
+    provider.apply_remedy("update_wsl", lambda message: None)
+    assert provider.take_setup_telemetry() == {"wsl_update_attempts": 1}
+
+
+QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+@pytest.mark.parametrize("quote", list(QUOTES))
+def test_no_quote_in_the_user_folder_can_end_the_scripts_path_literal(tmp_path, quote):
+    # PowerShell ends a '...' literal at any of these, and reads two as one.
+    import re
+    provider, calls = _updating(tmp_path, [0], 0, folder=f"O{quote}Brien")
+    provider.apply_remedy("update_wsl", lambda message: None)
+    script = _script(calls[0][1])
+    literal = script.splitlines()[0].removeprefix("$s = '").removesuffix("'")
+    assert not re.search(f"(?<![{QUOTES}])[{QUOTES}](?![{QUOTES}])", literal.replace(quote * 2, "")), \
+        "an undoubled quote would end the literal"
+    assert literal.replace(quote * 2, quote) == str(tmp_path / f"O{quote}Brien" / "wsl-update.txt")
+
+
+def test_the_elevated_command_line_fits_shellexecute_for_a_long_profile_path(tmp_path):
+    # ShellExecuteEx caps the command line at INTERNET_MAX_URL_LENGTH (2048).
+    long_folder = "john.smith.CONTOSO-" + "x" * (120 - len(str(tmp_path)) - 40)
+    provider, calls = _updating(tmp_path, [0], 0, folder=long_folder)
+    provider.apply_remedy("update_wsl", lambda message: None)
+    assert len(str(tmp_path / long_folder / "wsl-update.txt")) >= 100
+    assert len(" ".join(calls[0][1])) < 2048
+
+
+def test_the_last_try_downloads_from_the_web(tmp_path):
+    provider, calls = _updating(tmp_path, [0], 0)
+    provider.apply_remedy("update_wsl", lambda message: None)
+    exe, args = calls[0]
+    assert exe == "powershell.exe"
+    script = _script(args)
+    assert script.count("--web-download") == 1
+    assert script.rindex("--update") < script.index("--web-download")
+
+
+def test_an_elevator_that_breaks_surfaces_its_own_error(tmp_path):
+    def broken(exe, args):
+        raise OSError("ShellExecuteExW is unavailable")
+
+    provider = make(install_dir=tmp_path / "vm", elevator=broken)
+    with pytest.raises(OSError, match="ShellExecuteExW"):
+        provider.apply_remedy("update_wsl", lambda message: None)

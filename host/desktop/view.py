@@ -336,7 +336,7 @@ from host.core.install import Step
 # stale the first time the pinned version changes.
 STEP_LABELS = {
     "preflight": "Checking this computer",
-    "remediate": "Turning on Windows features",
+    "remediate": "Setting up Windows' Linux support",
     "reboot_gate": "Restart needed",
     "fetch_image": "Downloading Linux image",
     "create_vm": "Preparing the virtual machine",

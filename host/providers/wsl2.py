@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import base64
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -27,6 +31,31 @@ _RESUME_VALUE_NAME = "EggieSetup"
 
 # The user clicked No on the UAC prompt (ERROR_CANCELLED).
 ELEVATION_DECLINED = 1223
+
+# `wsl --update` fails transiently while the Store or Windows Update is busy.
+# Every try runs in one elevated PowerShell, so the user sees one UAC prompt;
+# it appends each try's exit code to this file, which is all we can see of it.
+WSL_UPDATE_STATUS = "wsl-update.txt"
+_UPDATE_POLL = 0.5
+RETRYING = "Updating Windows' Linux support, trying again…"
+# The last try fetches the package from GitHub instead of the Store. Without
+# the Write-Host lines the window sits blank during a wait and gets closed.
+_UPDATE_SCRIPT = r"""$s = '{status}'
+$tries = @(@(0, @('--update')), @(10, @('--update')), @(30, @('--update', '--web-download')))
+$c = 1
+foreach ($t in $tries) {{
+  if ($t[0]) {{
+    Write-Host "Trying again in $($t[0]) seconds. Keep this window open."
+    Start-Sleep -Seconds $t[0]
+  }}
+  $a = $t[1]
+  & wsl.exe @a
+  $c = if ($null -eq $LASTEXITCODE) {{ 1 }} else {{ $LASTEXITCODE }}
+  Add-Content -LiteralPath $s -Value $c -Encoding ASCII
+  if ($c -eq 0) {{ exit 0 }}
+}}
+exit $c
+"""
 
 # Both ends of a portproxy rule; see the forwarding section below.
 LOOPBACK = "127.0.0.1"
@@ -167,6 +196,21 @@ def _default_elevator(exe: str, args: list[str]) -> int:
         kernel32.CloseHandle(info.hProcess)
 
 
+def _ps_literal(text: str) -> str:
+    # PowerShell ends a '...' literal at a curly quote too, and reads any two
+    # quote characters in a row as one. Base64 instead would double the
+    # command line, which ShellExecuteEx caps at 2048.
+    return re.sub("['\u2018\u2019\u201a\u201b]", lambda m: m.group() * 2, text)
+
+
+def _read_codes(status: Path) -> list[int]:
+    try:
+        text = status.read_bytes().decode("utf-8", "replace").lstrip("\ufeff")
+    except OSError:
+        return []
+    return [int(line) for line in text.split() if line.lstrip("-").isdigit()]
+
+
 def _default_arch() -> str:
     import platform
     return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
@@ -221,6 +265,7 @@ class Wsl2Provider:
         self._clock = clock
         self._arch = arch or _default_arch()
         self._features_enabled = False
+        self._update_attempts = 0
         self._env = env
 
     # --- wsl.exe's own output is UTF-16LE ---
@@ -460,11 +505,12 @@ class Wsl2Provider:
                             + constants.GUEST_PROJECTS.replace("/", "\\")),
             ))
 
-    def apply_remedy(self, remedy: str) -> None:
-        if remedy not in ("enable_wsl_features", "update_wsl"):
+    def apply_remedy(self, remedy: str, say=lambda message: None) -> None:
+        if remedy == "update_wsl":
+            return self._update_wsl(say)
+        if remedy != "enable_wsl_features":
             raise ValueError(f"unknown remedy: {remedy}")
-        args = (["--install", "--no-distribution"] if remedy == "enable_wsl_features"
-                else ["--update"])
+        args = ["--install", "--no-distribution"]
         code = self._elevate(self.wsl, args)
         if code == ELEVATION_DECLINED:
             raise ProviderError("elevation_declined",
@@ -472,14 +518,64 @@ class Wsl2Provider:
                 "(the permission prompt was dismissed). Re-run setup and "
                 "choose Yes when Windows asks.")
         if code != 0:
-            raise ProviderError(
-                "wsl_features_failed" if remedy == "enable_wsl_features"
-                else "wsl_update_failed",
+            raise ProviderError("wsl_features_failed",
                 f"`wsl {' '.join(args)}` could not be completed (code {code}). "
                 "Windows Update may be busy, or company policy may block WSL. "
                 "Restart the computer and run setup again.")
-        if remedy == "enable_wsl_features":
-            self._features_enabled = True
+        self._features_enabled = True
+
+    def _update_wsl(self, say) -> None:
+        status = (self.install_dir.parent if self.install_dir
+                  else Path(tempfile.gettempdir())) / WSL_UPDATE_STATUS
+        status.parent.mkdir(parents=True, exist_ok=True)
+        status.unlink(missing_ok=True)
+        script = _UPDATE_SCRIPT.format(status=_ps_literal(str(status)))
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        result = {}
+
+        def elevate():
+            try:
+                result["code"] = self._elevate("powershell.exe", [
+                    "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded])
+            except BaseException as e:
+                result["error"] = e
+
+        waiter = threading.Thread(target=elevate, daemon=True, name="eggie-wsl-update")
+        waiter.start()
+        seen = 0
+        while waiter.is_alive():
+            waiter.join(_UPDATE_POLL)
+            codes = _read_codes(status)
+            # Only while it still runs: a failed try then means another is coming.
+            if waiter.is_alive() and any(c != 0 for c in codes[seen:]):
+                say(RETRYING)
+            seen = len(codes)
+        codes = _read_codes(status)
+        status.unlink(missing_ok=True)
+        if "error" in result:
+            raise result["error"]
+        code = result["code"]
+        self._update_attempts = len(codes)
+        log.info("wsl --update: exit codes %s, PowerShell exit code %s", codes, code)
+        if code == ELEVATION_DECLINED and not codes:
+            raise ProviderError("elevation_declined",
+                "`wsl --update` needs administrator approval (the permission "
+                "prompt was dismissed).")
+        if code == 0:
+            return
+        if not codes:
+            raise ProviderError("wsl_update_failed",
+                f"`wsl --update` could not be run (code {code}).")
+        tries = "1 try" if len(codes) == 1 else f"{len(codes)} tries"
+        raise ProviderError("wsl_update_failed",
+            f"`wsl --update` failed after {tries} (exit codes "
+            f"{', '.join(map(str, codes))}). Windows Update may be busy, or "
+            "company policy may block WSL.")
+
+    def take_setup_telemetry(self) -> dict[str, int]:
+        """What this setup run learned for its ending event, given once."""
+        attempts, self._update_attempts = self._update_attempts, 0
+        return {"wsl_update_attempts": attempts} if attempts else {}
 
     def reboot_required(self) -> bool:
         return self._features_enabled

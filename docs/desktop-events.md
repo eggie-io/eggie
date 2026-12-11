@@ -89,3 +89,4 @@ catalogued yet".
 | `vm_running` | — (`uninstall/`) | Uninstall was asked for while the VM was still running. |
 | `webview_unavailable` | — (`app_error`) | The window could not open (on Windows usually the missing WebView2 runtime). |
 | `uncaught` | — (`app_error`) | An exception nothing caught; `message` says which. |
+| `bridge_reply_lost` | — (`app_error`) | The window loaded a new page before a call's answer arrived; harmless. `message` is the function name. |

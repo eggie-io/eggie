@@ -84,6 +84,31 @@ def test_an_uncaught_thread_error_is_sent_and_still_reaches_the_old_hook(monkeyp
     assert isinstance(seen[0], OSError)
 
 
+class JavascriptException(Exception):
+    """Stands in for webview.errors.JavascriptException, which carries the JS error as a dict."""
+
+
+def test_a_bridge_reply_lost_to_a_page_load_is_not_reported_as_uncaught(monkeypatch, events):
+    # pywebview answers a JS call with evaluate_js; a page loaded meanwhile no longer holds the id.
+    seen = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: seen.append(args.exc_value))
+    monkeypatch.setattr(sys, "excepthook", lambda *a: None)
+    install_hooks(events.sender, home="/home/ana", user="ana")
+
+    def reply():
+        raise JavascriptException({
+            "name": "TypeError",
+            "message": "window.pywebview._returnValuesCallbacks.catalog.k3j9x2 is not a function"})
+
+    thread = threading.Thread(target=reply)
+    thread.start()
+    thread.join(5)
+
+    assert events.sent() == [("app_error", {"error_code": "bridge_reply_lost",
+                                            "message": "catalog"})]
+    assert seen == []
+
+
 def test_an_uncaught_main_thread_error_is_delivered_before_the_hook_returns(monkeypatch):
     import time
     bodies = []

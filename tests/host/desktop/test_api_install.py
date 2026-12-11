@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 from host.core.install import DeadEnd, InstallError, InstallState, RebootRequired, Step
-from host.core.provider import ProviderError
+from host.core.provider import CheckResult, ProviderError
 from host.core.status import Readiness
 from host.desktop.api import DesktopApi
 
@@ -142,7 +142,8 @@ def test_failed_step_reports_its_name_and_code(tmp_path, events):
 
 
 def test_a_dead_end_reports_as_preflight_with_its_checks_code(tmp_path, events):
-    steps = [Step("preflight", _raises(DeadEnd("Turn on virtualization", "cpu_virtualization_off")))]
+    steps = [Step("preflight", _raises(DeadEnd("Turn on virtualization", [CheckResult(
+        "CPU virtualization available", False, code="cpu_virtualization_off")])))]
     sent = _reporting(tmp_path, steps, events)
     assert sent[-1] == ("env_setup_step_failed",
                         {"step": "preflight", "error_code": "cpu_virtualization_off"})
@@ -176,3 +177,14 @@ def test_a_failed_step_event_carries_what_the_provider_learned(tmp_path, events)
                       provider=FakeProvider({"wsl_update_attempts": 1}))
     assert sent[-1] == ("env_setup_step_failed", {"step": "create_vm",
                         "error_code": "vm_import_failed", "wsl_update_attempts": 1})
+
+
+def test_show_me_how_opens_only_the_pages_the_app_knows(tmp_path):
+    opened = []
+    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"),
+                     push=lambda e: None, probe_fn=lambda p: Readiness(),
+                     open_url=opened.append)
+    assert api.open_help("cpu_virtualization_off") == {"ok": True}
+    assert api.open_help("low_disk_space") == {"ok": False}
+    assert api.open_help("https://evil.example") == {"ok": False}
+    assert opened == ["https://eggie.io/docs/enable-virtualization"]

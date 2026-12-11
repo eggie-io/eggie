@@ -54,14 +54,30 @@ class FailingDestroyProvider(StubProvider):
 
 
 def test_setup_reports_a_dead_end_in_plain_language(monkeypatch):
-    blocked = Diagnosis([CheckResult(
-        "CPU virtualization available", False,
-        fix="Restart into BIOS/UEFI setup and enable Intel VT-x or AMD-V")])
+    blocked = Diagnosis([
+        CheckResult("CPU virtualization available", False,
+                    fix="Restart into BIOS/UEFI setup and enable Intel VT-x or AMD-V",
+                    code="cpu_virtualization_off"),
+        CheckResult("At least 10 GB free disk space", False,
+                    fix="only 1.0 GB free", code="low_disk_space")])
     monkeypatch.setattr(cli, "_provider_factory", lambda: StubProvider(blocked))
     result = runner.invoke(cli.app, ["setup", "--headless"])
     assert result.exit_code == 1
-    assert "BIOS" in result.stdout
+    assert "Your computer has virtualization turned off" in result.stdout
+    assert "https://eggie.io/docs/enable-virtualization" in result.stdout
+    assert "Not enough free disk space" in result.stdout
+    assert "CPU virtualization available" not in result.stdout
     assert "Traceback" not in result.stdout, "non-technical users must not see a stack trace"
+
+
+def test_a_resumed_setup_that_dead_ends_does_not_reopen_itself(monkeypatch):
+    blocked = Diagnosis([CheckResult("CPU virtualization available", False, "x",
+                                     code="cpu_virtualization_off")])
+    provider = StubProvider(blocked)
+    monkeypatch.setattr(cli, "_provider_factory", lambda: provider)
+    result = runner.invoke(cli.app, ["setup", "--headless", "--resume"])
+    assert result.exit_code == 1
+    assert provider.resumed_with is None
 
 
 def test_setup_registers_resume_and_asks_for_a_restart(monkeypatch):

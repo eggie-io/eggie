@@ -8,6 +8,7 @@ different pair of buttons for each.
 from __future__ import annotations
 
 from host.core.install import DeadEnd, InstallError, Progress, RebootRequired
+from host.core.provider import CheckResult
 from host.desktop.view import progress_event, terminal_event
 
 
@@ -46,12 +47,28 @@ def test_an_install_error_carries_the_step_s_own_next_move():
     assert event["action"] == "Run setup again and the download continues."
 
 
-def test_a_dead_end_is_not_a_retry():
-    # DeadEnd is "a blocking check no code can fix". Offering "Try this step
-    # again" there sends the user round a loop that cannot terminate.
-    event = terminal_event(DeadEnd("Virtualization is off in the BIOS"))
-    assert event["type"] == "dead_end"
-    assert "BIOS" in event["message"]
+VIRT_OFF = CheckResult("CPU virtualization available", False,
+                       "Restart into BIOS/UEFI setup and enable Intel VT-x",
+                       code="cpu_virtualization_off")
+LOW_DISK = CheckResult("At least 10 GB free disk space", False, "only 1.0 GB free",
+                       code="low_disk_space")
+
+
+def test_a_dead_end_reaches_the_screen_by_code_not_by_its_text():
+    event = terminal_event(DeadEnd("CPU virtualization available: Restart into BIOS",
+                                   [VIRT_OFF, LOW_DISK]))
+    assert (event["type"], event["code"]) == ("dead_end", "cpu_virtualization_off")
+    assert event["title"] == "Your computer has virtualization turned off"
+    assert event["help"] is True
+    assert event["others"] == ["Not enough free disk space"]
+    assert "BIOS" in event["message"], "the technical text stays in the log"
+    assert "BIOS" not in event["title"] + event["text"]
+
+
+def test_a_dead_end_without_a_code_still_has_words_and_no_help():
+    event = terminal_event(DeadEnd("Thing: do x", [CheckResult("Thing", False, "do x")]))
+    assert (event["code"], event["help"], event["text"]) == ("", False, "do x")
+    assert event["others"] == []
 
 
 def test_an_unexpected_exception_still_reaches_the_screen():

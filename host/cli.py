@@ -479,7 +479,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
     from host.core import constants
     from host.core.install import (
         RESUME_NOTICE, VERIFY_TEMPLATE, DeadEnd, InstallError, InstallState, Progress,
-        RebootRequired, default_steps, run_install,
+        RebootRequired, dead_end_copy, default_steps, run_install,
     )
     from host.providers import default_install_dir
 
@@ -494,6 +494,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
             template_dir=VERIFY_TEMPLATE,
             domain=constants.DEFAULT_DOMAIN,
             exe_path=_sys.executable,
+            reopen_after_dead_end=not resume,
         )
 
     if not headless:
@@ -564,7 +565,12 @@ def setup(resume: bool = typer.Option(False, "--resume"),
         raise typer.Exit(code=2)
     except DeadEnd as e:
         failed("preflight", e)
-        typer.echo(f"\nThis computer needs a change before setup can continue:\n\n{e}")
+        typer.echo("\nThis computer needs a change before setup can continue:")
+        for check in e.checks:
+            copy = dead_end_copy(check)
+            typer.echo(f"\n{copy.title}\n{copy.text}")
+            if copy.help_url:
+                typer.echo(f"Show me how: {copy.help_url}")
         raise typer.Exit(code=1)
     except InstallError as e:
         failed(e.step, e)

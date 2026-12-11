@@ -197,6 +197,9 @@ ACTIONS['start-install'] = async (node, data) => {
   window.eggie.done = 0;
 };
 
+// The page names only the code; the app picks the URL.
+let deadEndCode = '';
+ACTIONS['open-help'] = () => api().open_help(deadEndCode);
 ACTIONS['reboot-now'] = () => api().reboot_now();
 ACTIONS['open-vm-sign-in-page'] = () => api().open_vm_sign_in_page();
 
@@ -254,10 +257,17 @@ window.eggie.handlers.install = (event) => {
   }
   if (event.type === 'done') return showPicker('local');
   if (event.type === 'reboot') return swap('install:reboot');
+  if (event.type === 'dead_end') {
+    deadEndCode = event.code;
+    swap('install:dead-end', event);
+    const others = document.querySelector('[data-others]');
+    event.others.forEach((title) => others.append(el('li', '', title)));
+    others.hidden = !event.others.length;
+    return;
+  }
   // A worker exception ('crashed', from jobs.py) is otherwise unhandled and
   // would leave the screen spinning forever with no way out but quitting.
-  // Unlike dead_end, a crash may well succeed on retry, so the button stays.
-  if (event.type === 'failed' || event.type === 'dead_end' || event.type === 'crashed') {
+  if (event.type === 'failed' || event.type === 'crashed') {
     swap('install:failed', { action: event.action || event.message, message: event.message });
     // The cause is at the end of the guest's output, after pages of pulls.
     const log = document.querySelector('.install-failed details.log');
@@ -265,10 +275,6 @@ window.eggie.handlers.install = (event) => {
       const pre = log.querySelector('pre');
       pre.scrollTop = pre.scrollHeight;
     });
-    // DeadEnd means no code can fix it; a retry button there loops forever.
-    if (event.type === 'dead_end') {
-      document.querySelector('[data-retry]')?.remove();
-    }
     return;
   }
 };

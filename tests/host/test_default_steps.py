@@ -6,7 +6,7 @@ list `eggie setup` actually runs.
 import pytest
 
 from host.core.images import Image
-from host.core.install import InstallError, InstallState, default_steps, run_install
+from host.core.install import DeadEnd, InstallError, InstallState, default_steps, run_install
 from host.core.provider import CheckResult, Diagnosis, Runtime
 
 IMAGE = Image("https://example.invalid/ubuntu-24.04.4-wsl-amd64.wsl", "0" * 64)
@@ -20,7 +20,8 @@ class FakeProvider:
     runtime_value = None
     ssh_value = None
 
-    def __init__(self, *, exists=True, reboot=False):
+    def __init__(self, *, exists=True, reboot=False, diagnosis=None):
+        self.diagnosis = diagnosis or Diagnosis([CheckResult("fine", True)])
         self.rootfs = None
         self._exists = exists
         self._reboot = reboot
@@ -28,7 +29,7 @@ class FakeProvider:
         self.started = False
         self.resumed_with = None
 
-    def preflight(self): return Diagnosis([CheckResult("fine", True)])
+    def preflight(self): return self.diagnosis
     def apply_remedy(self, remedy, say): pass
     def reboot_required(self): return self._reboot
     def register_resume(self, exe): self.resumed_with = exe
@@ -364,3 +365,46 @@ def test_the_remediate_step_shows_what_the_remedy_says(tmp_path):
     events = []
     run_install([remediate], InstallState(tmp_path / "s.json"), events.append)
     assert [e.message for e in events if e.status == "running"] == ["", "trying again"]
+
+
+VIRT_OFF = CheckResult("CPU virtualization available", False, "enable VT-x",
+                       code="cpu_virtualization_off")
+LOW_DISK = CheckResult("10 GB free", False, "free up space", code="low_disk_space")
+
+
+def test_a_virtualization_dead_end_reopens_setup_after_the_restart(tmp_path):
+    provider = FakeProvider(diagnosis=Diagnosis([VIRT_OFF]))
+    with pytest.raises(DeadEnd):
+        run(build(provider, tmp_path), InstallState(tmp_path / "state.json"), {})
+    assert provider.resumed_with == r"C:\Apps\Eggie\eggie-app.exe"
+
+
+def test_a_dead_end_a_restart_cannot_fix_does_not_reopen_setup(tmp_path):
+    provider = FakeProvider(diagnosis=Diagnosis([LOW_DISK]))
+    with pytest.raises(DeadEnd):
+        run(build(provider, tmp_path), InstallState(tmp_path / "state.json"), {})
+    assert provider.resumed_with is None
+
+
+def test_preflight_runs_again_after_a_dead_end(tmp_path):
+    # Check again re-runs setup; a recorded preflight would skip the check
+    # and walk a still-broken computer into create_vm.
+    state = InstallState(tmp_path / "state.json")
+    provider = FakeProvider(diagnosis=Diagnosis([VIRT_OFF]))
+    with pytest.raises(DeadEnd):
+        run(build(provider, tmp_path), state, {})
+    provider.diagnosis = Diagnosis([CheckResult("fine", True)])
+    events = run(build(provider, tmp_path), state,
+                 {"fetch_image": lambda emit: None, "bootstrap": lambda: None,
+                  "connect": lambda: None, "verify": lambda: None})
+    assert [e.status for e in events if e.step == "preflight"] == ["running", "done"]
+
+
+def test_a_launch_that_was_itself_reopened_does_not_reopen_setup_again(tmp_path):
+    # Otherwise a user who never turns virtualization on gets setup at every
+    # sign-in, even after choosing a cloud kitchen.
+    provider = FakeProvider(diagnosis=Diagnosis([VIRT_OFF]))
+    with pytest.raises(DeadEnd):
+        run(build(provider, tmp_path, reopen_after_dead_end=False),
+            InstallState(tmp_path / "state.json"), {})
+    assert provider.resumed_with is None

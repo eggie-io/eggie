@@ -221,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             template_dir=VERIFY_TEMPLATE,
             domain=constants.DEFAULT_DOMAIN,
             exe_path=sys.executable,
+            reopen_after_dead_end=not args.resume,
         )
 
     desktop = get_desktop()

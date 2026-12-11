@@ -776,6 +776,35 @@
   </section>
 </template>
 
+<template data-screen="install:dead-end">
+  <section class="install install-failed">
+    <div class="brand-panel brand-burnt" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title" data-field="title"></h2>
+        <p class="lede" data-field="text"></p>
+        <ul class="dead-others" data-others hidden></ul>
+        <div class="row">
+          <button class="btn-primary" data-when="help" data-action="open-help"><span class="ic ic-external" aria-hidden="true"></span>Show me how</button>
+          <button class="btn-secondary" data-action="start-install"><span class="ic ic-refresh" aria-hidden="true"></span>Check again</button>
+          <button class="btn-ghost" data-action="go-home">Not now</button>
+        </div>
+        <details class="log" data-when="message"><summary>Show the log</summary>
+          <pre data-field="message"></pre>
+          <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>
+
 <template data-screen="doctor">
   <section class="pad pad-fill">
     <h2 class="title">Doctor</h2>

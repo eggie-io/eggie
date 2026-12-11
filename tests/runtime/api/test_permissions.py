@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from eggie_api.infra import permissions
+
+GID = os.getgid()
+
+
+def _mode(path: Path) -> int:
+    return path.lstat().st_mode & 0o7777
+
+
+def _copied_in(tmp_path: Path) -> Path:
+    """What `cp -r` leaves: the source's 755/644, whatever the umask or ACL."""
+    project = tmp_path / "projects" / "blog"
+    (project / ".eggie" / "sub").mkdir(parents=True)
+    (project / ".eggie" / "overlay.yml").write_text("services: {}\n")
+    (project / ".eggie" / "run.sh").write_text("#!/bin/sh\n")
+    for folder in (project, project / ".eggie", project / ".eggie" / "sub"):
+        folder.chmod(0o755)
+    (project / ".eggie" / "overlay.yml").chmod(0o644)
+    (project / ".eggie" / "run.sh").chmod(0o755)
+    return project
+
+
+def _writable(tmp_path: Path) -> Path:
+    project = tmp_path / "projects" / "blog"
+    (project / ".eggie").mkdir(parents=True)
+    (project / ".eggie" / "overlay.yml").write_text("services: {}\n")
+    project.chmod(0o2775)
+    (project / ".eggie").chmod(0o2775)
+    (project / ".eggie" / "overlay.yml").chmod(0o664)
+    return project
+
+
+def test_writable_project_needs_nothing(tmp_path):
+    project = _writable(tmp_path)
+    assert permissions.needs_repair(project, [".", ".eggie"], GID) == []
+
+
+def test_copied_in_files_are_reported(tmp_path):
+    project = _copied_in(tmp_path)
+    assert permissions.needs_repair(project, [".", ".eggie"], GID) == [".", ".eggie"]
+
+
+def test_folder_check_ignores_its_contents(tmp_path):
+    project = _writable(tmp_path)
+    (project / "data").mkdir(mode=0o700)
+    assert permissions.needs_repair(project, ["."], GID) == []
+
+
+def test_missing_and_symlinked_paths_are_skipped(tmp_path):
+    project = _writable(tmp_path)
+    outside = tmp_path / "outside"
+    outside.write_text("x")
+    outside.chmod(0o600)
+    (project / ".gitignore").symlink_to(outside)
+    assert permissions.needs_repair(project, [".gitignore", ".git"], GID) == []
+
+
+def test_repair_fixes_named_paths_only(tmp_path):
+    project = _copied_in(tmp_path)
+    data = project / "data"
+    data.mkdir()
+    (data / "pg").write_text("x")
+    (data / "pg").chmod(0o600)
+    data.chmod(0o700)
+
+    permissions.repair(project, [".", ".eggie"], GID)
+
+    assert _mode(project) & 0o2070 == 0o2070
+    assert _mode(project / ".eggie" / "sub") & 0o2070 == 0o2070
+    assert _mode(project / ".eggie" / "run.sh") & 0o070 == 0o070
+    assert _mode(project / ".eggie" / "overlay.yml") == 0o664
+    # A database's data folder must stay closed, or the database refuses to start.
+    assert _mode(data) == 0o700
+    assert _mode(data / "pg") == 0o600
+    assert permissions.needs_repair(project, [".", ".eggie"], GID) == []
+
+
+def test_repair_leaves_symlink_targets_alone(tmp_path):
+    project = _writable(tmp_path)
+    outside = tmp_path / "outside"
+    outside.write_text("x")
+    outside.chmod(0o600)
+    (project / ".gitignore").symlink_to(outside)
+    (project / ".eggie" / "link").symlink_to(outside)
+
+    permissions.repair(project, [".gitignore", ".eggie"], GID)
+
+    assert _mode(outside) == 0o600
+
+
+def test_main_repairs_from_argv(tmp_path):
+    project = _copied_in(tmp_path)
+    assert permissions.main(["--gid", str(GID), "--project", str(project), ".eggie"]) == 0
+    assert _mode(project / ".eggie" / "overlay.yml") == 0o664

@@ -182,19 +182,29 @@ def test_a_status_file_left_by_an_earlier_run_is_not_counted(tmp_path):
     assert provider.take_setup_telemetry() == {"wsl_update_attempts": 1}
 
 
-@pytest.mark.parametrize("folder", ["O'Brien", "O\u2019Brien"])
-def test_no_quote_in_the_user_folder_can_break_the_script(tmp_path, folder):
-    # PowerShell ends a '...' literal at a curly quote too, so the path travels
-    # as base64 rather than escaped.
-    import base64
+QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+@pytest.mark.parametrize("quote", list(QUOTES))
+def test_no_quote_in_the_user_folder_can_end_the_scripts_path_literal(tmp_path, quote):
+    # PowerShell ends a '...' literal at any of these, and reads two as one.
     import re
-    provider, calls = _updating(tmp_path, [0], 0, folder=folder)
+    provider, calls = _updating(tmp_path, [0], 0, folder=f"O{quote}Brien")
     provider.apply_remedy("update_wsl", lambda message: None)
     script = _script(calls[0][1])
-    assert "Brien" not in script
-    (embedded,) = re.findall(r"FromBase64String\('([A-Za-z0-9+/=]+)'\)", script)
-    assert base64.b64decode(embedded).decode("utf-16-le") == \
-        str(tmp_path / folder / "wsl-update.txt")
+    literal = script.splitlines()[0].removeprefix("$s = '").removesuffix("'")
+    assert not re.search(f"(?<![{QUOTES}])[{QUOTES}](?![{QUOTES}])", literal.replace(quote * 2, "")), \
+        "an undoubled quote would end the literal"
+    assert literal.replace(quote * 2, quote) == str(tmp_path / f"O{quote}Brien" / "wsl-update.txt")
+
+
+def test_the_elevated_command_line_fits_shellexecute_for_a_long_profile_path(tmp_path):
+    # ShellExecuteEx caps the command line at INTERNET_MAX_URL_LENGTH (2048).
+    long_folder = "john.smith.CONTOSO-" + "x" * (120 - len(str(tmp_path)) - 40)
+    provider, calls = _updating(tmp_path, [0], 0, folder=long_folder)
+    provider.apply_remedy("update_wsl", lambda message: None)
+    assert len(str(tmp_path / long_folder / "wsl-update.txt")) >= 100
+    assert len(" ".join(calls[0][1])) < 2048
 
 
 def test_the_last_try_downloads_from_the_web(tmp_path):

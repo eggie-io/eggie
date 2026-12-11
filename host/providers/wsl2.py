@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -37,15 +38,14 @@ ELEVATION_DECLINED = 1223
 WSL_UPDATE_STATUS = "wsl-update.txt"
 _UPDATE_POLL = 0.5
 RETRYING = "Updating Windows' Linux support, trying again…"
-# The last try fetches the package from GitHub instead of the Store. The path
-# arrives as base64: PowerShell also ends a '...' literal at a curly quote.
-# Without the Write-Host lines the window sits blank and gets closed.
-_UPDATE_SCRIPT = r"""$s = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('{status}'))
+# The last try fetches the package from GitHub instead of the Store. Without
+# the Write-Host lines the window sits blank during a wait and gets closed.
+_UPDATE_SCRIPT = r"""$s = '{status}'
 $tries = @(@(0, @('--update')), @(10, @('--update')), @(30, @('--update', '--web-download')))
 $c = 1
 foreach ($t in $tries) {{
   if ($t[0]) {{
-    Write-Host "Windows was busy. Trying again in $($t[0]) seconds - keep this window open."
+    Write-Host "Trying again in $($t[0]) seconds. Keep this window open."
     Start-Sleep -Seconds $t[0]
   }}
   $a = $t[1]
@@ -194,6 +194,13 @@ def _default_elevator(exe: str, args: list[str]) -> int:
         return int(code.value)
     finally:
         kernel32.CloseHandle(info.hProcess)
+
+
+def _ps_literal(text: str) -> str:
+    # PowerShell ends a '...' literal at a curly quote too, and reads any two
+    # quote characters in a row as one. Base64 instead would double the
+    # command line, which ShellExecuteEx caps at 2048.
+    return re.sub("['\u2018\u2019\u201a\u201b]", lambda m: m.group() * 2, text)
 
 
 def _read_codes(status: Path) -> list[int]:
@@ -522,16 +529,14 @@ class Wsl2Provider:
                   else Path(tempfile.gettempdir())) / WSL_UPDATE_STATUS
         status.parent.mkdir(parents=True, exist_ok=True)
         status.unlink(missing_ok=True)
-        script = _UPDATE_SCRIPT.format(status=base64.b64encode(
-            str(status).encode("utf-16-le")).decode("ascii"))
+        script = _UPDATE_SCRIPT.format(status=_ps_literal(str(status)))
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         result = {}
 
         def elevate():
             try:
                 result["code"] = self._elevate("powershell.exe", [
-                    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                    "-EncodedCommand", encoded])
+                    "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded])
             except BaseException as e:
                 result["error"] = e
 

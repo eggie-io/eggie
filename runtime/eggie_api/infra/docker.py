@@ -12,6 +12,7 @@ from pathlib import Path
 DOCKER = "/usr/bin/docker"
 
 from ..constants import COMPOSE_FILE
+from . import permissions
 from .runner import Completed
 from ..domain.project import Project, FAILED_TO_START, STARTED_OK, classify, overlay_yaml
 
@@ -38,13 +39,22 @@ def _compose_argv(directory) -> list[str]:
 def _write_overlay(provider, project: Project, directory, domain: str, *,
                    services=(), secret_names=(), declared=None,
                    file_secrets=None):
+    # After the repair: before it, a folder copied in 0700 can't even be looked into.
+    problem = ensure_writable(provider, Path(directory), (".", ".eggie"))
+    if problem:
+        return Completed(1, "", problem)
+    if Path(directory, ".eggie").is_symlink():
+        return Completed(1, "", f"{directory}/.eggie is a symbolic link; Eggie will not write "
+                                "through it. Remove the link and start the project again.")
     text = overlay_yaml(project, domain, services=services,
                         secret_names=secret_names, declared=declared,
                         file_secrets=file_secrets)
     encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    # Replaced, not written in place: a copied-in overlay may be read-only.
+    tmp = f"{directory}/.eggie/.overlay.yml.tmp"
     return provider.exec(["bash", "-lc",
-                          f"mkdir -p {directory}/.eggie && echo {encoded} | "
-                          f"base64 -d > {directory}/.eggie/overlay.yml"],
+                          f"umask 002 && mkdir -p {directory}/.eggie && rm -f {tmp} && echo {encoded} | "
+                          f"base64 -d > {tmp} && mv -f {tmp} {directory}/.eggie/overlay.yml"],
                          root=True)
 
 
@@ -204,6 +214,42 @@ def remove_tree_as_root(runner, path) -> Completed:
     return runner.exec([DOCKER, "run", "--rm", "--user", "0",
                         "-v", f"{parent}:{parent}", "--entrypoint", "",
                         found.stdout.strip(), "rm", "-rf", str(path)], root=True)
+
+
+def ensure_writable(runner, project: Path, paths: Sequence[str]) -> str | None:
+    """None once the API can write `paths`; otherwise what the owner should run."""
+    # The projects root is setgid docker, and the image's /etc/group is not the VM's.
+    gid = os.stat(project.parent).st_gid
+    needed = permissions.needs_repair(project, paths, gid)
+    if not needed:
+        return None
+    found = inspect_own_image(runner)
+    if found.ok:
+        result = runner.exec([DOCKER, "run", "--rm", "--user", "0", "--entrypoint", "python",
+                              "-v", f"{project}:{project}", found.stdout.strip(),
+                              "-m", "eggie_api.infra.permissions", "--gid", str(gid),
+                              "--project", str(project), *needed], root=True)
+        if result.ok:
+            return None
+        lines = (result.stderr or result.stdout).strip().splitlines()
+        detail = lines[-1] if lines else f"exit code {result.returncode}"
+    else:
+        detail = "its own image was not found"
+    return (f"Eggie can't write to {project}: its files were copied in without write "
+            f"access for Eggie, and it couldn't fix that ({detail}). Run this in the VM, "
+            f"then try again: {_fix_command(project, needed)}")
+
+
+def _fix_command(project: Path, needed: Sequence[str]) -> str:
+    # Never the whole tree: that would open a database's data folder.
+    steps = []
+    for rel in needed:
+        if rel == ".":
+            steps.append(f"sudo chgrp docker {project} && sudo chmod g+rwxs {project}")
+        else:
+            steps.append(f"sudo chgrp -R docker {project}/{rel} && "
+                         f"sudo chmod -R g+rwX {project}/{rel}")
+    return " && ".join(steps)
 
 
 def move_as_root(runner, src, dst) -> Completed:

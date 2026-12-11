@@ -6,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eggie_api.errors import EggieError
+from eggie_api.infra import permissions
 from eggie_api.infra.db import Database
+from eggie_api.infra.docker import DOCKER
 from eggie_api.infra.github import GitHubError, GitHubUnavailable
 from eggie_api.infra.repos import Repos
 from eggie_api.infra.runner import Completed, LocalRunner
@@ -30,8 +32,12 @@ class GitRunner:
         self.local = LocalRunner()
         self.pushes = list(pushes)
         self.push_calls = []
+        self.docker_runs = []
+        self.repair = None
 
     def exec(self, argv, *, root=False, env=None):
+        if argv[0] == DOCKER:
+            return self._root_container(argv)
         if "push" in argv:
             self.push_calls.append((argv, env))
             reply = self.pushes.pop(0)
@@ -43,6 +49,16 @@ class GitRunner:
                 ref.write_text(git(directory, "rev-parse", "HEAD") + "\n")
             return reply
         return self.local.exec(argv, root=root, env=env)
+
+    def _root_container(self, argv):
+        """Runs the permissions repair in-process, as the root container would."""
+        self.docker_runs.append(argv)
+        if "inspect" in argv:
+            return Completed(0, "eggie-api:test\n", "")
+        if self.repair is not None:
+            return self.repair
+        permissions.main(argv[argv.index("-m") + 2:])
+        return OK
 
 
 def git(directory, *args):
@@ -331,3 +347,21 @@ def test_a_failed_create_keeps_an_origin_the_agent_set(env):
     git(folder, "remote", "add", "origin", REMOTE)
     assert run(services)["state"] == "failed"
     assert git(folder, "remote", "get-url", "origin") == REMOTE
+
+
+def test_an_unwritable_project_fails_with_the_fix(env):
+    runner = GitRunner()
+    runner.repair = Completed(1, "", "chmod: denied")
+    services, *_ = make(env, runner, repo_exists=[False])
+    folder = project(services, env)
+    folder.chmod(0o755)
+    (folder / ".gitignore").write_text("node_modules\n")
+    (folder / ".gitignore").chmod(0o644)
+
+    job = run(services)
+
+    assert job["state"] == "failed"
+    assert "sudo chmod" in job["detail"]
+    [repair] = [a for a in runner.docker_runs if "run" in a]
+    assert repair[-2:] == [".", ".gitignore"]
+    assert not (folder / ".git").exists()

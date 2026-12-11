@@ -6,7 +6,7 @@ from pathlib import Path
 from .constants import COMPOSE_FILE, GUEST_PROJECTS, VERIFY_PROJECT_ID
 from .env import Env, project_here, require_project
 from .errors import ApiError, EggieError, JobFailed
-from .project import alt_compose_file, prepare_overlay_dir, project_id_for, repo_name
+from .project import alt_compose_file, project_id_for, repo_name
 
 
 def start(env: Env, folder: Path, project_id: str) -> None:
@@ -17,7 +17,6 @@ def start(env: Env, folder: Path, project_id: str) -> None:
                 f"This project's compose file is {alt}; Eggie reads only "
                 f"{COMPOSE_FILE}. Rename it and run the command again.")
         raise EggieError(f"There is no {COMPOSE_FILE} in {folder}.")
-    prepare_overlay_dir(folder, env.gid())
     client = env.client()
     client.ensure_project(project_id)
     print(f"Starting {project_id}…", file=env.out)

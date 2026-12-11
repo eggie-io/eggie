@@ -1,5 +1,4 @@
 import io
-import os
 import subprocess
 import time
 from pathlib import Path
@@ -48,7 +47,7 @@ class Guest:
         out, err = io.StringIO(), io.StringIO()
         stream = stdin if isinstance(stdin, io.StringIO) else io.StringIO(stdin)
         env = cli.Env(root=self.root, cwd=cwd, client=self._api_client,
-                      gid=os.getgid, git=self._git, out=out, err=err,
+                      git=self._git, out=out, err=err,
                       stdin=stream,
                       getpass=getpass or (lambda _prompt: pytest.fail("no TTY here")))
         code = cli.main(list(argv), env)

@@ -39,6 +39,9 @@ def _compose_argv(directory) -> list[str]:
 def _write_overlay(provider, project: Project, directory, domain: str, *,
                    services=(), secret_names=(), declared=None,
                    file_secrets=None):
+    if Path(directory, ".eggie").is_symlink():
+        return Completed(1, "", f"{directory}/.eggie is a symbolic link; Eggie will not write "
+                                "through it. Remove the link and start the project again.")
     problem = ensure_writable(provider, Path(directory), (".", ".eggie"))
     if problem:
         return Completed(1, "", problem)
@@ -46,9 +49,11 @@ def _write_overlay(provider, project: Project, directory, domain: str, *,
                         secret_names=secret_names, declared=declared,
                         file_secrets=file_secrets)
     encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    # Replaced, not written in place: a copied-in overlay may be read-only.
+    tmp = f"{directory}/.eggie/.overlay.yml.tmp"
     return provider.exec(["bash", "-lc",
-                          f"mkdir -p {directory}/.eggie && echo {encoded} | "
-                          f"base64 -d > {directory}/.eggie/overlay.yml"],
+                          f"mkdir -p {directory}/.eggie && rm -f {tmp} && echo {encoded} | "
+                          f"base64 -d > {tmp} && mv -f {tmp} {directory}/.eggie/overlay.yml"],
                          root=True)
 
 
@@ -231,7 +236,19 @@ def ensure_writable(runner, project: Path, paths: Sequence[str]) -> str | None:
         detail = "its own image was not found"
     return (f"Eggie can't write to {project}: its files were copied in without write "
             f"access for Eggie, and it couldn't fix that ({detail}). Run this in the VM, "
-            f"then try again: sudo chgrp -R docker {project} && sudo chmod -R g+rwX {project}")
+            f"then try again: {_fix_command(project, needed)}")
+
+
+def _fix_command(project: Path, needed: Sequence[str]) -> str:
+    # Never the whole tree: that would open a database's data folder.
+    steps = []
+    for rel in needed:
+        if rel == ".":
+            steps.append(f"sudo chgrp docker {project} && sudo chmod g+rwxs {project}")
+        else:
+            steps.append(f"sudo chgrp -R docker {project}/{rel} && "
+                         f"sudo chmod -R g+rwX {project}/{rel}")
+    return " && ".join(steps)
 
 
 def move_as_root(runner, src, dst) -> Completed:

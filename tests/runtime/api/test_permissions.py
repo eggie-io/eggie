@@ -140,4 +140,52 @@ def test_ensure_writable_failure_names_the_fix(tmp_path):
 
     assert str(project) in message
     assert "chmod: denied" in message
-    assert f"sudo chmod -R g+rwX {project}" in message
+
+
+def test_a_shared_repo_with_history_needs_nothing(tmp_path):
+    # git writes objects 0444 even under --shared=group, and never rewrites them.
+    import subprocess
+    project = _writable(tmp_path)
+    # The umask Eggie's own git runs under (infra/github.py).
+    git = ["sh", "-c", 'umask 002 && exec "$@"', "sh",
+           "git", "-C", str(project), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q", "--shared=group"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    assert permissions.needs_repair(project, [".git"], GID) == []
+
+
+def test_read_only_files_become_group_readable_not_writable(tmp_path):
+    project = _copied_in(tmp_path)
+    (project / ".eggie" / "overlay.yml").chmod(0o400)
+    permissions.repair(project, [".eggie"], GID)
+    assert _mode(project / ".eggie" / "overlay.yml") == 0o440
+
+
+def test_a_folder_the_api_cannot_enter_is_reported_not_raised(tmp_path):
+    project = _copied_in(tmp_path)
+    project.chmod(0o600)
+    try:
+        assert permissions.needs_repair(project, [".", ".eggie"], GID) == [".", ".eggie"]
+    finally:
+        project.chmod(0o755)
+
+
+def test_the_fix_command_names_only_the_paths_that_need_it(tmp_path):
+    # A whole-tree chmod would open a database's data folder.
+    project = _copied_in(tmp_path)
+    runner = FakeRunner()
+    runner.on_docker_run = lambda argv: Completed(1, "", "chmod: denied")
+
+    message = docker.ensure_writable(runner, project, (".", ".eggie"))
+
+    assert f"sudo chgrp docker {project} && sudo chmod g+rwxs {project}" in message
+    assert (f"sudo chgrp -R docker {project}/.eggie && "
+            f"sudo chmod -R g+rwX {project}/.eggie") in message
+    assert f"chmod -R g+rwX {project} " not in message
+
+
+def test_a_missing_own_image_is_named(tmp_path):
+    project = _copied_in(tmp_path)
+    runner = FakeRunner()
+    runner.own_image = Completed(1, "", "no such container")
+    assert "its own image was not found" in docker.ensure_writable(runner, project, ["."])

@@ -193,3 +193,44 @@ def test_the_overlay_written_names_the_secrets_but_holds_no_value(tmp_path):
     text = base64.b64decode(encoded).decode()
     assert "sekrit" not in text
     assert yaml.safe_load(text)["services"]["db"] == {"environment": ["TOKEN"]}
+
+
+class BashProvider(FakeProvider):
+    """Runs the overlay write for real; everything else is faked."""
+
+    def exec(self, argv, *, root=False, env=None):
+        if argv[0] == "bash":
+            import subprocess
+            r = subprocess.run(argv, capture_output=True, text=True)
+            self.execs.append(argv)
+            return Completed(r.returncode, r.stdout, r.stderr)
+        return super().exec(argv, root=root, env=env)
+
+
+def test_a_read_only_overlay_is_replaced(tmp_path):
+    (tmp_path / ".eggie").mkdir()
+    overlay = tmp_path / ".eggie" / "overlay.yml"
+    overlay.write_text("old")
+    overlay.chmod(0o444)
+    proj = Project(id="myproj", webs=[WebSpec("web", 80)])
+
+    status, detail = compose_up(BashProvider(), proj, tmp_path, "d.io")
+
+    assert status == STARTED_OK, detail
+    assert "traefik" in overlay.read_text()
+
+
+def test_a_symlinked_eggie_folder_is_refused(tmp_path):
+    elsewhere = tmp_path / "edge"
+    elsewhere.mkdir()
+    project = tmp_path / "blog"
+    project.mkdir()
+    (project / ".eggie").symlink_to(elsewhere)
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+    p = BashProvider()
+
+    status, detail = compose_up(p, proj, project, "d.io")
+
+    assert status != STARTED_OK
+    assert "symbolic link" in detail
+    assert list(elsewhere.iterdir()) == []

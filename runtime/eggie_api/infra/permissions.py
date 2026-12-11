@@ -19,7 +19,8 @@ from pathlib import Path
 def _wanted(mode: int) -> int:
     if stat.S_ISDIR(mode):
         return 0o2070
-    return 0o070 if mode & 0o111 else 0o060
+    # Write only where the owner has it: git keeps its objects 0444 for everyone.
+    return 0o040 | (0o020 if mode & 0o200 else 0) | (0o010 if mode & 0o111 else 0)
 
 
 def _entries(project: Path, rel: str) -> Iterator[tuple[Path, os.stat_result]]:
@@ -47,8 +48,16 @@ def _ok(st: os.stat_result, gid: int) -> bool:
 
 
 def needs_repair(project: Path, paths: Sequence[str], gid: int) -> list[str]:
-    return [rel for rel in paths
-            if not all(_ok(st, gid) for _, st in _entries(project, rel))]
+    needed = []
+    for rel in paths:
+        try:
+            ok = all(_ok(st, gid) for _, st in _entries(project, rel))
+        except PermissionError:
+            # A folder copied in 0700 can't even be looked into from here.
+            ok = False
+        if not ok:
+            needed.append(rel)
+    return needed
 
 
 def repair(project: Path, paths: Sequence[str], gid: int) -> None:

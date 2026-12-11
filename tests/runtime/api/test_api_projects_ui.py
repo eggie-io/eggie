@@ -283,5 +283,18 @@ def test_a_start_that_cannot_fix_permissions_names_the_fix(env):
     job = _run_to_completion(env, env.client.post("/projects/blog/up"))
 
     assert job["result"]["status"] == "failed_to_start"
-    assert "sudo chmod -R g+rwX" in env.client.get("/projects/blog").json()["problem"]["message"]
+    assert "sudo chmod" in env.client.get("/projects/blog").json()["problem"]["message"]
     assert not env.runner.argv_containing("--force-recreate")
+
+
+def test_a_restart_that_cannot_fix_permissions_leaves_the_stack_running(env):
+    _create(env, "blog")
+    _write_compose(env, "blog")
+    (env.config.projects_root / "blog").chmod(0o755)
+    env.runner.on_docker_run = lambda argv: Completed(1, "", "chmod: denied")
+
+    result = _run_to_completion(env, env.client.post("/projects/blog/restart"))
+
+    assert result["state"] == "failed"
+    assert "sudo chmod" in result["detail"]
+    assert not env.runner.argv_containing("down")

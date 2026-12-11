@@ -12,6 +12,7 @@ import { useLifecycle, useStartWhenReady } from "../../projects/queries";
 import type { Project } from "../../projects/types";
 import { useNow } from "../../projects/useNow";
 import { projectView } from "../../projects/view";
+import { RepoBadge } from "../github/RepoBadge";
 import s from "./ProjectList.module.css";
 import { openExternal } from "../../desktop/desktop";
 
@@ -151,6 +152,7 @@ export function ProjectRow({ project }: { project: Project }) {
             Needs {project.secrets_requested} {project.secrets_requested === 1 ? "secret" : "secrets"}
           </Badge>
         )}
+        {project.repo && <RepoBadge repo={project.repo} />}
         {pub.kind === "on" && (
           <span className={s.public}>
             <Icon name="globe" />

@@ -21,3 +21,5 @@ div.repo { cursor: default; }
 .rename { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-1); }
 .open { margin-left: auto; }
 .more { align-self: flex-start; }
+.badgeLink { display: inline-flex; min-width: 0; text-decoration: none; color: inherit; border-radius: var(--radius-sm); }
+.badgeLink:hover { opacity: .8; }

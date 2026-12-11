@@ -40,10 +40,13 @@ class GitHub:
         self._timeout = timeout
 
     def _call(self, method: str, url: str, *, form: dict | None = None,
-              token: str | None = None):
+              json_body: dict | None = None, token: str | None = None):
         data = None if form is None else urllib.parse.urlencode(form).encode()
         headers = {"Accept": "application/json", "User-Agent": "eggie",
                    "X-GitHub-Api-Version": "2022-11-28"}
+        if json_body is not None:
+            data = json.dumps(json_body).encode()
+            headers["Content-Type"] = "application/json"
         if token:
             headers["Authorization"] = f"Bearer {token}"
         request = urllib.request.Request(url, data=data, headers=headers,
@@ -52,8 +55,11 @@ class GitHub:
             with self._open(request, timeout=self._timeout) as response:
                 raw, link = response.read(), response.headers.get("Link", "")
         except urllib.error.HTTPError as e:
-            body = _json(e.read())
-            message = str(body.get("message", "")) if isinstance(body, dict) else ""
+            try:
+                body = _json(e.read())
+            except GitHubError:
+                body = {}
+            message = _message(body)
             code = "bad_credentials" if e.code == 401 else f"http_{e.code}"
             raise GitHubError(code, message, e.code) from None
         except (OSError, http.client.HTTPException) as e:
@@ -90,6 +96,36 @@ class GitHub:
         body, link = self._call("GET", f"{self._api}/user/repos?{query}",
                                 token=token)
         return body, 'rel="next"' in link
+
+    def create_repo(self, token: str, name: str) -> dict:
+        try:
+            body, _ = self._call("POST", f"{self._api}/user/repos", token=token,
+                                 json_body={"name": name, "private": True})
+        except GitHubError as e:
+            if e.status == 422 and "already exists" in e.message.lower():
+                raise GitHubError("name_taken", e.message, 422) from None
+            raise
+        return body
+
+    def repo_exists(self, token: str, full_name: str) -> bool:
+        try:
+            self._call("GET", f"{self._api}/repos/{full_name}", token=token)
+        except GitHubError as e:
+            if e.status == 404:
+                return False
+            raise
+        return True
+
+
+def _message(body) -> str:
+    if not isinstance(body, dict):
+        return ""
+    # A 422's reason ("name already exists") is only in `errors`.
+    parts = [str(body.get("message", ""))]
+    for error in body.get("errors") or []:
+        if isinstance(error, dict) and error.get("message"):
+            parts.append(str(error["message"]))
+    return ": ".join(p for p in parts if p)
 
 
 def _json(raw: bytes):
@@ -129,6 +165,11 @@ def repo_from_url(url: str) -> str | None:
 
 def origin_repo(directory: Path) -> str | None:
     """The GitHub owner/name `directory`'s origin points at, lower-cased."""
+    url = origin_url(directory)
+    return None if url is None else repo_from_url(url)
+
+
+def origin_url(directory: Path) -> str | None:
     try:
         lines = (directory / ".git" / "config").read_text().splitlines()
     except (OSError, UnicodeDecodeError):
@@ -141,8 +182,41 @@ def origin_repo(directory: Path) -> str | None:
         elif section == '[remote "origin"]':
             key, _, value = line.partition("=")
             if key.strip().lower() == "url":
-                return repo_from_url(value.strip().strip('"'))
+                return value.strip().strip('"')
     return None
+
+
+def uploaded(directory: Path) -> bool:
+    """Origin has been fetched from or pushed to at least once."""
+    git = directory / ".git"
+    try:
+        if any((git / "refs" / "remotes" / "origin").iterdir()):
+            return True
+    except OSError:
+        pass
+    try:
+        packed = (git / "packed-refs").read_text()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return " refs/remotes/origin/" in packed
+
+
+def https_remote(full_name: str) -> str:
+    return f"https://github.com/{full_name}.git"
+
+
+def git_argv(directory: Path, *args: str, token: bool = False) -> list[str]:
+    # safe.directory: an agent (root on WSL2) may own the folder, not this uid.
+    # hooksPath: a project's own hooks (husky, lint) can't run in this container.
+    argv = ["sh", "-c", 'umask 002 && exec "$@"', "sh",
+            "git", "-C", str(directory), "-c", "safe.directory=*",
+            "-c", "core.hooksPath=/dev/null"]
+    if token:
+        # A stalled connection must end, or the project stays locked mid-upload.
+        argv += ["-c", "credential.helper=",
+                 "-c", f"credential.https://github.com.helper={_HELPER}",
+                 "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"]
+    return [*argv, *args]
 
 
 def clone_argv(full_name: str, dest: Path) -> list[str]:

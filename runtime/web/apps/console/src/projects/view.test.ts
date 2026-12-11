@@ -14,6 +14,7 @@ function project(over: Partial<Project> = {}): Project {
     origin: "new",
     ran_ok: true,
     repo: null,
+    remote_elsewhere: false,
     web: [],
     first_run: false,
     job: null,

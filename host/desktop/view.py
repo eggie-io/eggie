@@ -364,7 +364,8 @@ def rows_for(steps: list[Step]) -> list[dict]:
             for s in steps]
 
 
-from host.core.install import DeadEnd, InstallError, Progress, RebootRequired
+from host.core.install import DeadEnd, InstallError, Progress, RebootRequired, dead_end_copy
+from host.core.provider import CheckResult
 
 
 def progress_event(progress: Progress) -> dict:
@@ -391,9 +392,13 @@ def terminal_event(exc: BaseException | None) -> dict:
     if isinstance(exc, RebootRequired):
         return {"type": "reboot"}
     if isinstance(exc, DeadEnd):
-        # No code can fix this one, so the failed screen's "Try this step
-        # again" is the wrong offer and the UI hides it for this type.
-        return {"type": "dead_end", "message": f"{exc}"}
+        # Its own screen: no code can fix it, so "Try this step again" and
+        # "Start over" would fail the same way; Check again is the offer.
+        copies = [dead_end_copy(c) for c in exc.checks]
+        first = copies[0] if copies else dead_end_copy(CheckResult(str(exc), False))
+        return {"type": "dead_end", "code": exc.code or "", "title": first.title,
+                "text": first.text, "help": bool(first.help_url),
+                "others": [c.title for c in copies[1:]], "message": f"{exc}"}
     if isinstance(exc, InstallError):
         return {"type": "failed", "message": exc.message, "action": exc.action}
     return {"type": "failed", "message": f"{exc}", "action": ""}

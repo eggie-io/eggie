@@ -145,7 +145,8 @@ def test_no_user_facing_copy_names_one_platform():
 
 def test_every_install_state_has_a_template():
     markup = (UI / "index.html").read_text()
-    for screen in ("install:running", "install:reboot", "install:failed"):
+    for screen in ("install:running", "install:reboot", "install:failed",
+                   "install:dead-end"):
         assert f'data-screen="{screen}"' in markup, f"no template for {screen}"
 
 
@@ -198,17 +199,19 @@ def test_the_progress_bar_tracks_completed_steps_not_the_download():
         "the overall bar must be driven by completed steps"
 
 
-def test_only_a_dead_end_removes_the_retry_button():
-    """crashed and failed are both retryable; dead_end is not (a blocking
-    check no code can fix would loop the user forever). Stripping retry for
-    all three, or for none, are both regressions."""
+def test_a_dead_end_offers_check_again_and_never_start_over():
+    """Start over and Try this step again fail the same way on a computer
+    that needs a change; Check again is the move once it is made."""
+    markup = (UI / "index.html").read_text()
+    start = markup.index('data-screen="install:dead-end"')
+    screen = markup[start:markup.index("</template>", start)]
+    assert 'data-action="start-install"' in screen
+    assert 'data-action="open-help"' in screen
+    assert 'data-action="start-over"' not in screen and "data-retry" not in screen
+    assert re.search(r'<details class="log"[^>]*data-when="message"', screen)
+    assert "data-rows" in screen
     js = (UI / "app.js").read_text()
-    retry = js.index("[data-retry]")
-    guard = js.rindex("dead_end", 0, retry)
-    # The retry removal must sit inside a branch testing dead_end specifically,
-    # not inside the shared failed/crashed branch.
-    assert "crashed" not in js[guard:retry], \
-        "retry removal must be guarded by dead_end alone"
+    assert "swap('install:dead-end'" in js
 
 
 def test_the_utility_screens_have_templates():

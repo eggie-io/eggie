@@ -745,6 +745,15 @@ class DesktopApi:
         self._vm_sign_in_url = ""
         emit(progress_event(done))
 
+    def open_help(self, code: str) -> dict:
+        from host.core.install import help_url
+
+        url = help_url(code)
+        if not url:
+            return {"ok": False}
+        self._open_url(url)
+        return {"ok": True}
+
     def open_vm_sign_in_page(self) -> dict:
         if not self._vm_sign_in_url:
             return {"ok": False}

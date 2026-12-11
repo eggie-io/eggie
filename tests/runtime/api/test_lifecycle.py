@@ -51,7 +51,7 @@ def test_compose_up_runs_against_the_directory_it_is_given(tmp_path):
                 assert str(tmp_path) in word, word
 
 
-def test_compose_up_carries_the_guest_error_when_the_stack_fails():
+def test_compose_up_carries_the_guest_error_when_the_stack_fails(tmp_path):
     # A bare status like "failed_to_start" is unactionable: the reason lives in
     # compose's own stderr, which used to be discarded.
     from eggie_api.infra.runner import Completed
@@ -65,12 +65,12 @@ def test_compose_up_carries_the_guest_error_when_the_stack_fails():
             return Completed(0, "[]", "")
 
     proj = Project(id="myproj", webs=[WebSpec("web", 80)])
-    status, detail = compose_up(FailingProvider(), proj, DIR, "d.io")
+    status, detail = compose_up(FailingProvider(), proj, tmp_path, "d.io")
     assert status == FAILED_TO_START
     assert "network edge" in detail
 
 
-def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack():
+def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack(tmp_path):
     # exec() never raises, so an unchecked overlay write turns into a project
     # that comes up with no Traefik labels: no route, and nothing anywhere
     # saying why. The write has to be the thing that fails, loudly.
@@ -86,7 +86,7 @@ def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack
 
     p = OverlayFails()
     proj = Project(id="myproj", webs=[WebSpec("web", 80)])
-    status, detail = compose_up(p, proj, DIR, "d.io")
+    status, detail = compose_up(p, proj, tmp_path, "d.io")
 
     assert status == FAILED_TO_START
     assert "Permission denied" in detail

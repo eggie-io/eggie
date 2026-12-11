@@ -97,3 +97,47 @@ def test_main_repairs_from_argv(tmp_path):
     project = _copied_in(tmp_path)
     assert permissions.main(["--gid", str(GID), "--project", str(project), ".eggie"]) == 0
     assert _mode(project / ".eggie" / "overlay.yml") == 0o664
+
+
+# --- ensure_writable: the API side, which runs the repair as root only when needed
+
+from eggie_api.infra import docker
+from eggie_api.infra.runner import Completed
+from tests.runtime.api.conftest import FakeRunner
+
+
+def test_ensure_writable_runs_nothing_when_writable(tmp_path):
+    project = _writable(tmp_path)
+    runner = FakeRunner()
+    assert docker.ensure_writable(runner, project, (".", ".eggie")) is None
+    assert not [a for a in runner.calls if "run" in a]
+
+
+def test_ensure_writable_repairs_only_what_needs_it(tmp_path):
+    project = _writable(tmp_path)
+    project.chmod(0o755)
+    runner = FakeRunner()
+    runs = []
+    runner.on_docker_run = lambda argv: runs.append(argv) or Completed(0, "", "")
+
+    assert docker.ensure_writable(runner, project, (".", ".eggie")) is None
+
+    [argv] = runs
+    assert ["--user", "0"] == argv[argv.index("--user"):argv.index("--user") + 2]
+    assert f"{project}:{project}" in argv
+    assert argv.count("-v") == 1
+    assert argv[argv.index("-m") + 1] == "eggie_api.infra.permissions"
+    assert argv[argv.index("--gid") + 1] == str(project.parent.stat().st_gid)
+    assert argv[-3:] == ["--project", str(project), "."]
+
+
+def test_ensure_writable_failure_names_the_fix(tmp_path):
+    project = _copied_in(tmp_path)
+    runner = FakeRunner()
+    runner.on_docker_run = lambda argv: Completed(1, "", "chmod: denied")
+
+    message = docker.ensure_writable(runner, project, (".", ".eggie"))
+
+    assert str(project) in message
+    assert "chmod: denied" in message
+    assert f"sudo chmod -R g+rwX {project}" in message

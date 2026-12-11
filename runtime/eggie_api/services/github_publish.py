@@ -8,6 +8,7 @@ from ..domain.github_publish import (MAX_FILE_BYTES, ignore_text, last_line,
                                      name_candidates, push_problem, secret_paths,
                                      valid_repo_name)
 from ..errors import Conflict, EggieError, Invalid, Upstream
+from ..infra import docker
 from ..infra.github import (GitHubError, GitHubUnavailable, auth_failed, git_argv,
                             https_remote, origin_url, redact, repo_from_url, uploaded)
 from .github_link import GitHubLink, github_down, reconnect_needed
@@ -148,6 +149,9 @@ class GitHubPublish:
         return result.stdout
 
     def _prepare(self, folder: Path, identity: dict) -> str:
+        problem = docker.ensure_writable(self._runner, folder, (".", ".gitignore", ".git"))
+        if problem:
+            raise JobFailed(problem)
         if not (folder / ".git").exists():
             self._git(folder, "init", "-q", "-b", "main", "--shared=group", what="start")
         branch = self._runner.exec(git_argv(folder, "symbolic-ref", "-q", "--short", "HEAD"))

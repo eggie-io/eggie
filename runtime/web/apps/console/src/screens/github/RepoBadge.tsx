@@ -15,7 +15,7 @@ export function RepoBadge({ repo }: { repo: string }) {
         openExternal(url);
       }}
     >
-      <Badge icon="branch">GitHub · {repo}</Badge>
+      <Badge icon="github">GitHub · {repo}</Badge>
     </a>
   );
 }

@@ -20,10 +20,10 @@ export function RepoLine({ project }: { project: Project }) {
       shown = <RepoBadge repo={line.repo} />;
       break;
     case "working":
-      shown = <Button variant="ghost" size="sm" icon="branch" disabled>{line.label}</Button>;
+      shown = <Button variant="ghost" size="sm" icon="github" className={s.repoButton} disabled>{line.label}</Button>;
       break;
     case "button":
-      shown = <Button variant="ghost" size="sm" icon="branch" onClick={() => setOpen(true)}>Put on GitHub</Button>;
+      shown = <Button variant="ghost" size="sm" icon="github" className={s.repoButton} onClick={() => setOpen(true)}>Put on GitHub</Button>;
       break;
     case "failed":
       shown = (

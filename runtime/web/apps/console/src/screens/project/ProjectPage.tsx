@@ -17,7 +17,7 @@ import { RepoLine } from "./RepoLine";
 import { AddressRows } from "./AddressRows";
 import { HandoffCard, StepText } from "./HandoffCard";
 import { StartingBody } from "./StartingBody";
-import { TitleRow } from "./TitleRow";
+import { TitleExtra, TitleRow } from "./TitleRow";
 import { WrongBody } from "./WrongBody";
 import s from "./ProjectPage.module.css";
 import { openExternal } from "../../desktop/desktop";
@@ -258,8 +258,7 @@ export function ProjectPage() {
   return (
     <section className={s.page}>
       {query.isError && <Notice tone="danger">{query.error.message}</Notice>}
-      {body}
-      {view.kind !== "gone" && <RepoLine project={project} />}
+      <TitleExtra.Provider value={view.kind !== "gone" && <RepoLine project={project} />}>{body}</TitleExtra.Provider>
       {view.kind !== "gone" && <DomainBlock project={project} />}
     </section>
   );

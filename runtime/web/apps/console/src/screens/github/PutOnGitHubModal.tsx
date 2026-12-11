@@ -97,7 +97,7 @@ export function PutOnGitHubModal({ projectId, open, onClose, onStarted }: {
     footer = (
       <>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" icon="branch" type="submit" form={form} disabled={!name?.trim() || put.isPending}>
+        <Button variant="primary" icon="github" type="submit" form={form} disabled={!name?.trim() || put.isPending}>
           Put on GitHub
         </Button>
       </>

@@ -199,8 +199,10 @@ def run_install(steps: list[Step], state: InstallState,
             state.mark(step.name)
             report(Progress(step.name, "reboot"))
             raise
-        except DeadEnd as e:
-            report(Progress(step.name, "failed", str(e)))
+        except DeadEnd:
+            # No message: its text is technical, and both front doors follow
+            # with the plain words of dead_end_copy.
+            report(Progress(step.name, "failed"))
             raise
         except Exception as e:
             report(Progress(step.name, "failed", str(e)))

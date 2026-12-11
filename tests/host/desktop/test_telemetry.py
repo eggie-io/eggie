@@ -4,6 +4,8 @@ from __future__ import annotations
 import sys
 import threading
 
+import pytest
+
 from host.core.events import EventSender
 from host.desktop.settings import FIRST_LAUNCH_SENT, Settings
 from host.desktop.telemetry import install_hooks, report_launch
@@ -88,25 +90,48 @@ class JavascriptException(Exception):
     """Stands in for webview.errors.JavascriptException, which carries the JS error as a dict."""
 
 
-def test_a_bridge_reply_lost_to_a_page_load_is_not_reported_as_uncaught(monkeypatch, events):
+def _raise_in_thread(exc):
+    def run():
+        raise exc
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join(5)
+
+
+@pytest.mark.parametrize("js_message", [
+    # V8 (WebView2)
+    "window.pywebview._returnValuesCallbacks.catalog.4719305 is not a function",
+    # JavaScriptCore (WKWebView) quotes the source text
+    'window.pywebview._returnValuesCallbacks["catalog"]["4719305"] is not a function. '
+    "(In 'window.pywebview._returnValuesCallbacks[\"catalog\"][\"4719305\"]({value: 1})', "
+    "'window.pywebview._returnValuesCallbacks[\"catalog\"][\"4719305\"]' is undefined)",
+])
+def test_a_bridge_reply_lost_to_a_page_load_is_not_reported_as_uncaught(monkeypatch, events,
+                                                                        js_message):
     # pywebview answers a JS call with evaluate_js; a page loaded meanwhile no longer holds the id.
     seen = []
     monkeypatch.setattr(threading, "excepthook", lambda args: seen.append(args.exc_value))
     monkeypatch.setattr(sys, "excepthook", lambda *a: None)
     install_hooks(events.sender, home="/home/ana", user="ana")
 
-    def reply():
-        raise JavascriptException({
-            "name": "TypeError",
-            "message": "window.pywebview._returnValuesCallbacks.catalog.k3j9x2 is not a function"})
-
-    thread = threading.Thread(target=reply)
-    thread.start()
-    thread.join(5)
+    _raise_in_thread(JavascriptException({"name": "TypeError", "message": js_message}))
 
     assert events.sent() == [("app_error", {"error_code": "bridge_reply_lost",
                                             "message": "catalog"})]
     assert seen == []
+
+
+def test_any_other_javascript_error_is_still_reported_as_uncaught(monkeypatch, events):
+    seen = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: seen.append(args.exc_value))
+    monkeypatch.setattr(sys, "excepthook", lambda *a: None)
+    install_hooks(events.sender, home="/home/ana", user="ana")
+
+    _raise_in_thread(JavascriptException({"name": "TypeError", "message": "x is not a function"}))
+
+    assert [body["error_code"] for _, body in events.sent()] == ["uncaught"]
+    assert len(seen) == 1
 
 
 def test_an_uncaught_main_thread_error_is_delivered_before_the_hook_returns(monkeypatch):

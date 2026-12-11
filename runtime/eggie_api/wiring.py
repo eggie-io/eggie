@@ -29,6 +29,7 @@ from .services.domains import Domains
 from .services.edge import Edge
 from .services.files import FileService
 from .services.github_link import GitHubLink
+from .services.github_publish import GitHubPublish
 from .services.instance_projects import InstanceProjects
 from .services.instance_keys import InstanceKeys
 from .services.instances import Instances
@@ -100,6 +101,7 @@ class Services:
     recipes: RecipeService
     transfers: Transfers
     github_link: GitHubLink
+    github_publish: GitHubPublish
     sessions: Sessions
     site: SiteSignIn
     instances: Instances
@@ -229,6 +231,7 @@ def build(config: ApiConfig, *, runner=None, http_probe=None, cloud=None,
         account=account, public=public, push=push, transfers=transfers,
         recipes=RecipeService(config, account, cloud),
         github_link=github_link,
+        github_publish=GitHubPublish(loader, github_link, github, lifecycle, locks, runner),
         sessions=sessions, site=site,
         instances=instances, instance_keys=InstanceKeys(account, cloud),
         instance_key_sync=key_sync,

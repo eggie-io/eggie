@@ -20,12 +20,12 @@ _REFUSED = {"access_denied", "expired_token"}
 log = logging.getLogger("eggie.github")
 
 
-def _github_down() -> Unavailable:
+def github_down() -> Unavailable:
     return Unavailable("github_unavailable", "GitHub can't be reached. Check the "
                        "internet connection and try again.")
 
 
-def _reconnect() -> Conflict:
+def reconnect_needed() -> Conflict:
     return Conflict("github_reconnect", "GitHub stopped accepting Eggie's "
                     "access. Reconnect GitHub and try again.")
 
@@ -107,12 +107,16 @@ class GitHubLink:
             except OSError:
                 raise NotConnected() from None
 
+    def identity(self) -> dict:
+        row = self._repo.get()
+        return {"login": row["login"], "name": row["name"], "email": row["email"]}
+
     def require_token(self) -> str:
         try:
             return self.token()
         except NotConnected:
             if self.status()["state"] == "needs_reconnect":
-                raise _reconnect() from None
+                raise reconnect_needed() from None
             raise
 
     def repos(self, page: int) -> dict:
@@ -120,11 +124,11 @@ class GitHubLink:
         try:
             repos, more = self._github.repos(token, max(page, 1))
         except GitHubUnavailable:
-            raise _github_down() from None
+            raise github_down() from None
         except GitHubError as e:
             if e.code == "bad_credentials":
                 self.mark_bad_if_current(token)
-                raise _reconnect() from None
+                raise reconnect_needed() from None
             raise Upstream("github_error", "GitHub refused the repository list: "
                            f"{e.message or e.code}") from None
         return {"has_more": more, "repos": [
@@ -157,7 +161,7 @@ class GitHubLink:
         try:
             out = self._github.device_code(self._client_id)
         except GitHubUnavailable:
-            raise _github_down() from None
+            raise github_down() from None
         except GitHubError as e:
             raise Upstream("github_error", "GitHub would not start a sign-in: "
                            f"{e.message or e.code}") from None
@@ -275,7 +279,7 @@ class GitHubLink:
         try:
             return self._reapply()
         except GitHubUnavailable:
-            raise _github_down() from None
+            raise github_down() from None
         except GitHubError as e:
             raise Upstream("github_error", "GitHub would not confirm the "
                            f"connection: {e.message or e.code}") from None

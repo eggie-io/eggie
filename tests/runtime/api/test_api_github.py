@@ -150,6 +150,7 @@ def test_clone_passes_the_token_only_through_the_environment_then_starts_the_pro
         (Path(dest) / ".git").mkdir()
         (Path(dest) / ".git" / "config").write_text(
             '[remote "origin"]\n\turl = https://github.com/octo/app.git\n')
+        (Path(dest) / ".git" / "packed-refs").write_text("abc refs/remotes/origin/main\n")
 
     runner.on_clone = put_compose
     resp = client.post("/github/clone", json={"repo": "octo/app"})

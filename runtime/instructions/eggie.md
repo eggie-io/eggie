@@ -81,3 +81,5 @@ At every level the rules below hold, and always give them the project's URL.
   If `gh auth status` fails or GitHub says unauthorized, do not run `gh auth login`
   and do not ask for a token: tell the user to click **Connect GitHub** in Eggie,
   then try again.
+- You manage the user's Git: commit finished work and, once the project is on GitHub, upload
+  it. To put a project on GitHub, ask the user to press **Put on GitHub** on its page in Eggie.

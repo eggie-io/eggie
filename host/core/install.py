@@ -8,9 +8,10 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from host.core.constants import API_UNCONFIGURED
+from host.core.provider import CheckResult
 
 # Resolved from this module rather than from cli.py: cli.py is the frozen
 # entry script, whose __file__ points at the bundle root instead of at
@@ -234,11 +235,59 @@ def _emitter(name: str, report: Callable[[Progress], None]):
 
 
 class DeadEnd(RuntimeError):
-    """A blocking check no code can fix — the user must act."""
+    """A blocking check no code can fix — the user must act.
 
-    def __init__(self, message: str, code: str | None = None):
+    The message is the checks' technical text, for the log; what the user
+    reads comes from `dead_end_copy` of each check.
+    """
+
+    def __init__(self, message: str, checks: Sequence[CheckResult] = ()):
         super().__init__(message)
-        self.code = code
+        self.checks = tuple(checks)
+        self.code = next((c.code for c in self.checks if c.code), None)
+
+
+@dataclass(frozen=True)
+class DeadEndCopy:
+    title: str
+    text: str
+    help_url: str = ""
+
+
+VIRTUALIZATION_HELP_URL = "https://eggie.io/docs/enable-virtualization"
+
+_DEAD_ENDS = {
+    "cpu_virtualization_off": DeadEndCopy(
+        "Your computer has virtualization turned off",
+        "Eggie needs it to run its Linux kitchen. It's a one-time switch in your "
+        "computer's startup settings, and takes about 5 minutes.",
+        VIRTUALIZATION_HELP_URL),
+    "windows_build_too_old": DeadEndCopy(
+        "Windows needs an update first",
+        "Eggie needs Windows 10 22H2 or newer. Open Settings → Windows Update, "
+        "install what it offers, restart, then press Check again."),
+    "low_disk_space": DeadEndCopy(
+        "Not enough free disk space",
+        "Eggie needs at least 10 GB free. Delete or move some files, then press "
+        "Check again."),
+    "macos_too_old": DeadEndCopy(
+        "This Mac's macOS is too old",
+        "Eggie needs macOS 13 or newer. Open System Settings → General → "
+        "Software Update."),
+}
+
+
+def dead_end_copy(check: CheckResult) -> DeadEndCopy:
+    known = _DEAD_ENDS.get(check.code or "")
+    if known is not None:
+        return known
+    return DeadEndCopy("This computer needs a change before setup can continue",
+                       check.fix or check.label)
+
+
+def help_url(code: object) -> str:
+    known = _DEAD_ENDS.get(code) if isinstance(code, str) else None
+    return known.help_url if known is not None else ""
 
 
 def preflight_step(provider) -> None:
@@ -246,8 +295,7 @@ def preflight_step(provider) -> None:
     dead = diagnosis.dead_ends
     if dead:
         raise DeadEnd("\n".join(
-            f"{c.label}: {c.fix}" if c.fix else c.label for c in dead),
-            next((c.code for c in dead if c.code), None))
+            f"{c.label}: {c.fix}" if c.fix else c.label for c in dead), dead)
 
 
 def remediate_step(provider, say: Callable[[str], None]) -> None:
@@ -556,7 +604,17 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
         return Step(name, run, always_run=always_run, action=_ACTIONS.get(name, ""),
                     label=label, progress=progress, says=says)
 
-    steps = [step("preflight", lambda: preflight_step(provider))]
+    def preflight():
+        try:
+            preflight_step(provider)
+        except DeadEnd as e:
+            # The fix is a trip into the firmware settings, so the user comes
+            # back through a restart: land them in setup, as the help page says.
+            if any(c.code == "cpu_virtualization_off" for c in e.checks):
+                provider.register_resume(exe_path)
+            raise
+
+    steps = [step("preflight", preflight)]
     # What the VM platform itself needs, which on macOS is Lima. None on
     # Windows, where wsl.exe is part of the OS -- the same shape as image():
     # the step is absent rather than present and skipped.

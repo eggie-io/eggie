@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from eggie_api.errors import EggieError
 from eggie_api.infra.db import Database
-from eggie_api.infra.github import GitHubUnavailable
+from eggie_api.infra.github import GitHubError, GitHubUnavailable
 from eggie_api.infra.repos import Repos
 from eggie_api.infra.runner import Completed, LocalRunner
 from eggie_api.rest.app import create_app
@@ -311,3 +311,23 @@ def test_a_rejected_upload_says_github_has_other_work(env):
     job = run(services)
     assert job["state"] == "failed" and "already has" in job["detail"]
     assert "hint:" not in job["detail"]
+
+
+def test_a_server_error_on_create_keeps_origin_so_the_retry_finds_the_repository(env):
+    services, github, _ = make(env, GitRunner(OK), repo_exists=[False, True],
+                               create_repo=[GitHubError("http_502", "Bad Gateway", 502)])
+    folder = project(services, env)
+    (folder / "index.html").write_text("hi")
+    assert run(services)["state"] == "failed"
+    assert run(services)["state"] == "done"
+    assert [c[0] for c in github.calls].count("create_repo") == 1
+
+
+def test_a_failed_create_keeps_an_origin_the_agent_set(env):
+    services, *_ = make(env, GitRunner(), repo_exists=[False],
+                        create_repo=[GitHubError("http_422", "name too long", 422)])
+    folder = project(services, env)
+    git(folder, "init", "-q", "-b", "main")
+    git(folder, "remote", "add", "origin", REMOTE)
+    assert run(services)["state"] == "failed"
+    assert git(folder, "remote", "get-url", "origin") == REMOTE

@@ -92,7 +92,7 @@ class GitHubPublish:
                     self._git(folder, "remote", "add", "origin", https_remote(full_name),
                               what="connect the repository")
                     write.phase("creating")
-                    full_name = self._create(folder, token, name)
+                    full_name = self._create(folder, token, name, ours=True)
                 else:
                     full_name = existing
                     # An ssh or credential-carrying URL would bypass Eggie's sign-in.
@@ -104,7 +104,8 @@ class GitHubPublish:
                                             "see it. Ask your coding agent to fix where this "
                                             "project uploads to, then try again.")
                         write.phase("creating")
-                        full_name = self._create(folder, token, existing.split("/")[1])
+                        full_name = self._create(folder, token, existing.split("/")[1],
+                                                 ours=False)
                 write.phase("uploading")
                 self._push(folder, branch, token)
                 return {"repo": full_name}
@@ -203,14 +204,18 @@ class GitHubPublish:
             raise JobFailed(f"Eggie couldn't update this project's .gitignore ({e}). Ask your "
                             "coding agent to make it writable, then try again.") from None
 
-    def _create(self, folder: Path, token: str, name: str) -> str:
+    def _create(self, folder: Path, token: str, name: str, *, ours: bool) -> str:
         try:
             return self._github.create_repo(token, name)["full_name"]
         except GitHubUnavailable:
             # Kept: GitHub may have made the repository before the answer was lost.
             raise JobFailed(OFFLINE) from None
         except GitHubError as e:
-            self._runner.exec(git_argv(folder, "remote", "remove", "origin"))
+            # A 5xx or an unreadable answer may also come after the repository was made;
+            # origin stays so the retry finds it. Only an origin this job added goes.
+            maybe_made = e.status >= 500 or e.code == "bad_response"
+            if ours and not maybe_made:
+                self._runner.exec(git_argv(folder, "remote", "remove", "origin"))
             if e.code == "name_taken":
                 raise JobFailed(f"A repository called {name} appeared on your GitHub meanwhile. "
                                 "Pick another name and try again.") from None

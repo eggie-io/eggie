@@ -78,7 +78,8 @@ try {
     if (-not (Test-Path $venvPython)) {
         throw "No virtualenv at $venvPython. Run: py -3.12 -m venv .venv"
     }
-    & $venvPython -c "import PyInstaller" 2>$null
+    # Under 'Stop', PowerShell 5.1 would throw on the ImportError traceback before the hint below.
+    & { $ErrorActionPreference = 'Continue'; & $venvPython -c "import PyInstaller" 2>$null }
     if ($LASTEXITCODE -ne 0) {
         throw "PyInstaller missing. Run: .\.venv\Scripts\python.exe -m pip install -e `".[dev]`""
     }

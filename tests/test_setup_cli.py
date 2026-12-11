@@ -20,7 +20,8 @@ class StubProvider:
         self.resumed_with = None
 
     def preflight(self): return self._diagnosis
-    def apply_remedy(self, remedy): pass
+    def apply_remedy(self, remedy, say): pass
+    def take_setup_telemetry(self): return {"wsl_update_attempts": 2}
     def reboot_required(self): return self._reboot
     def register_resume(self, exe): self.resumed_with = exe
     def exists(self): return True
@@ -180,6 +181,7 @@ def test_headless_setup_reports_its_start_and_its_end(provisionable):
     provisionable.setattr(cli, "_events_factory", lambda: events)
     runner.invoke(cli.app, ["setup", "--headless"])
     assert [name for name, _ in events.sent] == ["env_setup_started", "env_setup_succeeded"]
+    assert events.sent[-1][1]["wsl_update_attempts"] == 2
 
     def explode(provider, **kwargs):
         raise RuntimeError("no network")

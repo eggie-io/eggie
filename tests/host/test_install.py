@@ -4,7 +4,7 @@ from host.core.install import (
     DeadEnd, InstallError, InstallState, Progress, RebootRequired, Step,
     preflight_step, reboot_gate_step, remediate_step, run_install,
 )
-from host.core.provider import CheckResult, Diagnosis
+from host.core.provider import CheckResult, Diagnosis, ProviderError
 
 
 def _recorder():
@@ -100,7 +100,7 @@ class FakeHost:
     def preflight(self):
         return self._diagnosis
 
-    def apply_remedy(self, remedy):
+    def apply_remedy(self, remedy, say):
         self.applied.append(remedy)
 
     def reboot_required(self):
@@ -129,13 +129,13 @@ def test_remediate_applies_only_fixable_remedies():
         CheckResult("wsl features", False, fix="x", remedy="enable_wsl_features"),
         CheckResult("wsl outdated", False, fix="y", remedy="update_wsl"),
     ]))
-    remediate_step(host)
+    remediate_step(host, lambda message: None)
     assert host.applied == ["enable_wsl_features", "update_wsl"]
 
 
 def test_remediate_does_nothing_when_everything_passes():
     host = FakeHost(Diagnosis([CheckResult("fine", True)]))
-    remediate_step(host)
+    remediate_step(host, lambda message: None)
     assert host.applied == []
 
 
@@ -183,3 +183,43 @@ def test_a_running_setup_keeps_its_lock_fresh(tmp_path, monkeypatch):
         while lock.stat().st_mtime == 1000.0 and time.monotonic() < deadline:
             time.sleep(0.01)
         assert install_mod.setup_running(tmp_path)
+
+
+def _failing(exc):
+    def run():
+        raise exc
+    return run
+
+
+def test_a_failure_with_a_catalogued_code_gets_that_codes_action(tmp_path):
+    steps = [Step("remediate", _failing(ProviderError("wsl_update_failed", "x")),
+                  action="step text")]
+    with pytest.raises(InstallError) as e:
+        run_install(steps, InstallState(tmp_path / "s.json"), lambda p: None)
+    assert e.value.action.startswith("Windows couldn't update its Linux support just now.")
+    assert "Windows features" not in e.value.action
+
+
+def test_a_declined_prompt_gets_an_action_that_names_no_wsl_step(tmp_path):
+    # create_vm's port forwarding raises the same code as remediate does.
+    steps = [Step("create_vm", _failing(ProviderError("elevation_declined", "x")),
+                  action="step text")]
+    with pytest.raises(InstallError) as e:
+        run_install(steps, InstallState(tmp_path / "s.json"), lambda p: None)
+    assert "choose Yes" in e.value.action
+    assert "WSL" not in e.value.action and "Linux" not in e.value.action
+
+
+def test_a_failure_without_a_catalogued_code_keeps_the_steps_action(tmp_path):
+    steps = [Step("create_vm", _failing(ProviderError("vm_import_failed", "x")),
+                  action="step text")]
+    with pytest.raises(InstallError) as e:
+        run_install(steps, InstallState(tmp_path / "s.json"), lambda p: None)
+    assert e.value.action == "step text"
+
+
+def test_a_saying_step_reports_running_with_its_message(tmp_path):
+    events, report = _recorder()
+    run_install([Step("remediate", lambda say: say("hi"), says=True)],
+                InstallState(tmp_path / "s.json"), report)
+    assert Progress("remediate", "running", "hi") in events

@@ -29,7 +29,7 @@ class FakeProvider:
         self.resumed_with = None
 
     def preflight(self): return Diagnosis([CheckResult("fine", True)])
-    def apply_remedy(self, remedy): pass
+    def apply_remedy(self, remedy, say): pass
     def reboot_required(self): return self._reboot
     def register_resume(self, exe): self.resumed_with = exe
     def image(self): return IMAGE
@@ -75,7 +75,7 @@ def run(steps, state, patch):
     events = []
     stubbed = [s if s.name not in patch else type(s)(
         s.name, patch[s.name], always_run=s.always_run, action=s.action,
-        label=s.label, progress=s.progress)
+        label=s.label, progress=s.progress, says=s.says)
         for s in steps]
     run_install(stubbed, state, events.append)
     return events
@@ -350,3 +350,17 @@ def test_a_restart_a_failed_setup_still_owed_happens_on_the_re_run(tmp_path, mon
     run(build(FakeProvider(exists=True), tmp_path), state, patch)
     run(build(FakeProvider(exists=True), tmp_path), state, patch)
     assert calls == ["bootstrap", "bootstrap", "restart", "bootstrap"]
+
+
+def test_the_remediate_step_shows_what_the_remedy_says(tmp_path):
+    class Retrying(FakeProvider):
+        def preflight(self):
+            return Diagnosis([CheckResult("wsl outdated", False, fix="y", remedy="update_wsl")])
+
+        def apply_remedy(self, remedy, say):
+            say("trying again")
+
+    remediate = next(s for s in build(Retrying(), tmp_path) if s.name == "remediate")
+    events = []
+    run_install([remediate], InstallState(tmp_path / "s.json"), events.append)
+    assert [e.message for e in events if e.status == "running"] == ["", "trying again"]

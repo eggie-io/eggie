@@ -576,11 +576,14 @@ class LimaProvider:
 
         return Runtime(f"Installing Lima {lima_install.LIMA_VERSION}", install)
 
-    def apply_remedy(self, remedy: str) -> None:
+    def apply_remedy(self, remedy: str, say) -> None:
         raise ValueError(f"unknown remedy: {remedy}")
 
     def reboot_required(self) -> bool:
         return False   # no OS features to enable; Lima needs no restart
+
+    def take_setup_telemetry(self) -> dict[str, int]:
+        return {}
 
     def reboot(self) -> None:
         """Restart macOS now.

@@ -700,15 +700,17 @@ class DesktopApi:
             try:
                 run_install(steps, self._state, report)
             except Exception as e:
+                learned = self._provider.take_setup_telemetry()
                 if isinstance(e, (InstallError, DeadEnd)):
                     step = e.step if isinstance(e, InstallError) else "preflight"
                     self._events.send("env_setup_step_failed",
-                                      {"step": step, "error_code": error_code(e)})
+                                      {"step": step, "error_code": error_code(e), **learned})
                 elif not isinstance(e, RebootRequired):
                     self._report_crash("install", e)
                 return terminal_event(e)
             self._events.send("env_setup_succeeded",
-                              {"duration_sec": int(self._clock() - started)})
+                              {"duration_sec": int(self._clock() - started),
+                               **self._provider.take_setup_telemetry()})
             try:
                 turn_on_autostart_once(
                     self._settings, available=self._autostart_exe is not None,

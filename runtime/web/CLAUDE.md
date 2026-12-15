@@ -79,8 +79,9 @@ a bare `docker build runtime/web` fails. Release versioning is in `runtime/CLAUD
   - `/agents` and `/agents/:id` — the agent guide (the "Agents" tab), on a site only: on this computer the
     tab, the routes (they redirect to `/`) and the handoff card's "Switch agent" are gone. The picker
     leads with **Open Eggie** (`eggie://connect/<current instance id>`, handled by the desktop app) and a
-    link to the web app (`<web_app>`, via `openExternal`) to get it; the guides sit below as compact
-    "Connect by hand" rows. Inside the desktop window the panel is gone and the guides are cards. All content is in
+    link to the web app (`<web_app>`, via `openExternal`) to get it; beside it, after an "or", **Onboard your
+    agent** copies the landing's prompt (`eggie.io/agent-ready.md`, which has the agent sign in and pick the
+    kitchen); the guides sit below another "or" as compact "Connect by hand" rows. Inside the desktop window the panel is gone and the guides are cards. All content is in
     `runtime/agents/` (served at `/agent-guides/`; the Dockerfile copies it, a Vite plugin serves it in dev): `index.json` for order,
     `<id>/agent.json` with a `cloud` block (the only one read), an optional `card` of fields to copy, steps with an HTML
     `body` and a `media` list (screenshots and videos; more than one makes a slider). A slide opens

@@ -232,7 +232,7 @@
 .onboardPanel { background: var(--paper); border: 1px solid var(--line); }
 .wayTop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .appMark, .onboardMark {
-  flex: none; width: 48px; height: 48px; display: grid; place-content: center; border-radius: 12px;
+  flex: none; width: 48px; height: 48px; display: grid; place-content: center; border-radius: var(--radius-md);
 }
 .appMark { background: var(--gold); color: var(--on-gold); }
 .onboardMark { background: var(--accent-soft); color: var(--accent-ink); }
@@ -255,6 +255,7 @@
   overflow-wrap: anywhere; text-wrap: pretty; user-select: all;
 }
 .onboardRefused { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .or { display: flex; align-items: center; gap: var(--space-3); }
 .orLine { flex: 1; height: 1px; background: var(--line-strong); }

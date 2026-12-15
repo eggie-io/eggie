@@ -172,6 +172,7 @@ function OnboardPanel() {
         <Button variant="secondary" size="lg" icon={copied ? "check" : "copy"} onClick={copy}>
           {copied ? "Copied" : "Copy the prompt"}
         </Button>
+        <span className={s.srOnly} role="status">{copied ? "Copied" : ""}</span>
         {refused && <p className={s.onboardRefused} role="alert">{COPY_REFUSED}</p>}
       </div>
     </section>

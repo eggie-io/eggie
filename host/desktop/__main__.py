@@ -182,6 +182,10 @@ def run(provider, state, *, desktop, create=_default_create, start=_default_star
         desktop.watch_links(controller.follow_link)
     except Exception:
         log.exception("could not watch for eggie:// links")
+    try:
+        desktop.allow_folder_picks()
+    except Exception:
+        log.exception("could not let the console pick folders")
 
     try:
         start(debug=False)

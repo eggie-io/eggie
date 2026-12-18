@@ -47,11 +47,19 @@ def _home_pattern(home: str) -> re.Pattern | None:
         return None
     # Any escape depth of the separators; a space may be NBSP or %20.
     word = lambda p: r"(?:[\s\u00a0]|%20)".join(re.escape(w) for w in re.split(r"\s", p))
-    lead = r"[\\/]+" if home[:1] in "\\/" else ""
-    # A matched home swallows the rest of its path up to a line end or quote/bracket,
-    # so folder names with spaces below it go too.
-    tail = r"(?P<tail>[\\/]+[^\r\n'\"`<>()\[\]]*)?"
-    return re.compile(lead + r"[\\/]+".join(word(p) for p in parts) + tail, re.I)
+    drive = re.fullmatch(r"([A-Za-z]):", parts[0])
+    if drive:
+        first = rf"(?:{drive.group(1)}:|[\\/]+mnt[\\/]+{drive.group(1)})"
+    else:
+        first = (r"[\\/]+" if home[:1] in "\\/" else "") + word(parts[0])
+    joined = r"[\\/]+".join([first] + [word(p) for p in parts[1:]])
+    # Below the home, whole segments go (spaces only inside a segment that has a
+    # separator after it), but the text after the path, like ": no such file", stays.
+    stop = r"\r\n'\"`<>()\[\]"
+    seg = rf"[^\s\\/{stop}:]+"
+    end = rf"(?![^\s\\/{stop}:])"
+    tail = rf"(?P<tail>(?:[\\/]+{seg}(?:[ \u00a0]{seg})*(?=[\\/]))*[\\/]+(?:{seg})?)?"
+    return re.compile(joined + end + tail, re.I)
 
 
 _UNC = re.compile(r"\\\\+[^\s\\/]+[\\/]+[^\s'\"]*")

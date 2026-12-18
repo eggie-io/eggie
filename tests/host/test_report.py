@@ -77,10 +77,32 @@ def test_send_posts_the_body_and_returns_the_number():
     assert seen["url"] == "https://s/v1/desktop-reports"
 
 
-def test_a_folder_name_with_spaces_under_home_does_not_survive():
-    out = build(r"in C:\Users\Ana Maria\Documents\Acme Secret Project\site", "", **WHO)
-    assert "Acme" not in out and "Secret" not in out and "site" not in out
-    assert "~/<path>" in out
+def test_a_path_under_home_goes_but_the_cause_after_it_stays():
+    out = build(r"wsl --import eggie C:\Users\Ana Maria\AppData\Local\Eggie\vm rootfs.tar failed: "
+                "Wsl/Service/E_ACCESSDENIED", "", **WHO)
+    assert out == "wsl --import eggie ~/<path> rootfs.tar failed: Wsl/Service/E_ACCESSDENIED"
+    out = build(r"in C:\Users\Ana Maria\Documents\Acme Secret Project\site now", "", **WHO)
+    assert out == "in ~/<path> now"
+
+
+def test_unix_home_paths_keep_the_error_after_the_colon():
+    who = {"home": "/Users/ana", "user": "ana", "host": "ana-mac"}
+    out = build('open /Users/ana/.lima/eggie/ha.sock: connection refused\n'
+                'msg="open /Users/ana/Library/Application Support/Eggie/vm/lima.yaml: no such file or directory"',
+                "", **who)
+    assert "ha.sock" not in out and "Application" not in out
+    assert ": connection refused" in out and ": no such file or directory" in out
+
+
+def test_the_wsl_spelling_of_the_home_is_removed_with_its_folders():
+    out = build("/mnt/c/Users/Ana Maria/Desktop/Acme Secret/site", "", **WHO)
+    assert "Acme" not in out and "Maria" not in out
+
+
+def test_a_longer_name_is_not_matched_as_the_home_by_the_report_pattern():
+    from host.core.report import _home_pattern
+
+    assert _home_pattern(WHO["home"]).search(r"C:\Users\Ana Mariana\x") is None
 
 
 def test_home_relative_paths_on_unix_lose_their_tail():

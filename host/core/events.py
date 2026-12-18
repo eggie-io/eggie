@@ -94,7 +94,7 @@ def _home_variants(home: str) -> set[str]:
     return out
 
 
-def sanitize(text: str, *, home: str, user: str, host: str = "") -> str:
+def scrub(text: str, *, home: str, user: str, host: str = "") -> str:
     # A home with a space ("Ana Maria") must go as a whole, before the
     # username and the generic path rule can split it.
     # Covers repr-escaped argv (doubled backslashes) and the WSL /mnt/<drive> form;
@@ -108,8 +108,11 @@ def sanitize(text: str, *, home: str, user: str, host: str = "") -> str:
     if user:
         text = re.sub(rf"(?<!\w){re.escape(user)}(?!\w)", "<user>", text, flags=re.I)
     text = _PATH.sub("<path>", text)
-    text = text.encode("utf-8", "replace").decode("utf-8")
-    return " ".join(text.split())[:_MAX_MESSAGE]
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def sanitize(text: str, *, home: str, user: str, host: str = "") -> str:
+    return " ".join(scrub(text, home=home, user=user, host=host).split())[:_MAX_MESSAGE]
 
 
 def clip_context(field: str, text: str) -> str:
@@ -145,6 +148,10 @@ class EventSender:
         self._queue: queue.Queue[bytes] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+
+    @property
+    def base(self) -> str | None:
+        return self._base
 
     @property
     def context(self) -> dict[str, str]:

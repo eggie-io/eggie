@@ -38,6 +38,11 @@ SCREENS = frozenset([
     "install:running", "unreachable", "unresponsive",
     "runtime-update:running", "runtime-update:failed"])
 
+# Where the Send report dialog may open from; anything else is refused.
+REPORT_SCREENS = frozenset([
+    "install:failed", "install:dead-end", "unreachable", "unresponsive",
+    "runtime-update:failed", "recover-confirm", "doctor", "notice"])
+
 
 def newest_owned(kitchens: list[dict] | None) -> dict | None:
     """The kitchen the owner most recently made; org kitchens are never chosen."""

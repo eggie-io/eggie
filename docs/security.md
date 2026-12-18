@@ -91,6 +91,8 @@ What this does not stop:
 
 Onboarding events are anonymous: no install or machine ID, nothing on disk to recognise the user, no IP or location, no usernames, emails, paths or project names, no link to the website visitor or the account, never sent to ad platforms. See [desktop-events.md](desktop-events.md).
 
+The app's Send report button sends a cleaned error log only when you press it; see [Error reports](desktop-events.md#error-reports).
+
 ## What each secret protects, and what it doesn't
 
 | Secret | Where | Protects against | Does not protect against |

@@ -155,12 +155,14 @@ def test_a_failed_step_reason_leaves_without_user_name_home_path_or_email(tmp_pa
                                                                         monkeypatch):
     import host.desktop.api as api_mod
 
-    monkeypatch.setattr(api_mod, "who", lambda: {"home": r"C:\Users\ana", "user": "ana"})
+    monkeypatch.setattr(api_mod, "who", lambda: {"home": r"C:\Users\ana", "user": "ana",
+                                                 "host": "ANA-PC"})
     steps = [Step("create_vm", _raises(ProviderError(
-        "vm_import_failed", r"wsl --import failed for C:\Users\ana\vm by ana (ana@x.io), "
-                            r"log in D:\eggie\log.txt")))]
+        "vm_import_failed", r"wsl --import failed for C:\Users\ana\vm by ana (ana@x.io) "
+                            r"on ana-pc, log in D:\eggie\log.txt")))]
     reason = _reporting(tmp_path, steps, events)[-1][1]["reason"]
-    assert reason == "wsl --import failed for ~\\vm by <user> (<email>), log in <path>"
+    assert reason == ("wsl --import failed for ~\\vm by <user> (<email>) on <computer>, "
+                      "log in <path>")
 
 
 def test_reboot_reports_neither_failure_nor_success(tmp_path, events):

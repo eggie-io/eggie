@@ -56,12 +56,12 @@ def error_code(exc: BaseException) -> str:
     return f"{code}:{hresult.group(0).lower()}" if hresult else code
 
 
-def failure_reason(exc: BaseException, *, home: str, user: str) -> str:
+def failure_reason(exc: BaseException, *, home: str, user: str, host: str = "") -> str:
     from host.core.install import InstallError
 
     # InstallError's own text repeats the step name the event already carries.
     text = exc.message if isinstance(exc, InstallError) else str(exc)
-    return sanitize(text, home=home, user=user)
+    return sanitize(text, home=home, user=user, host=host)
 
 
 def _ours(module: str) -> bool:
@@ -94,7 +94,7 @@ def _home_variants(home: str) -> set[str]:
     return out
 
 
-def sanitize(text: str, *, home: str, user: str) -> str:
+def sanitize(text: str, *, home: str, user: str, host: str = "") -> str:
     # A home with a space ("Ana Maria") must go as a whole, before the
     # username and the generic path rule can split it.
     # Covers repr-escaped argv (doubled backslashes) and the WSL /mnt/<drive> form;
@@ -102,9 +102,13 @@ def sanitize(text: str, *, home: str, user: str) -> str:
     for variant in sorted(_home_variants(home), key=len, reverse=True):
         text = re.sub(re.escape(variant), "~", text, flags=re.I)
     text = _EMAIL.sub("<email>", text)
+    # Before the user name, which is often the computer name's first part ("ana-pc").
+    for name in sorted({host, host.split(".")[0]} - {""}, key=len, reverse=True):
+        text = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", "<computer>", text, flags=re.I)
     if user:
         text = re.sub(rf"(?<!\w){re.escape(user)}(?!\w)", "<user>", text, flags=re.I)
     text = _PATH.sub("<path>", text)
+    text = text.encode("utf-8", "replace").decode("utf-8")
     return " ".join(text.split())[:_MAX_MESSAGE]
 
 

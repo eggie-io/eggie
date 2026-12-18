@@ -13,8 +13,9 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 ## What is never sent
 
 - No name, email, account, IP address, cookie or machine id. The service does not store the IP.
-- No file paths or user names: error messages and setup failure reasons are cleaned first (home folder, user name, emails and
-  other absolute paths are replaced) and cut to 200 characters.
+- No file paths or user names: error messages and setup failure reasons are cleaned first (home
+  folder, user name, computer name, emails and other absolute paths are replaced) and cut to 200
+  characters.
 - Nothing from your projects, and nothing is written to disk besides a flag that the first launch
   was reported.
 
@@ -36,7 +37,7 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 `reason` is the cleaned message the setup log shows for the failed step.
 
 `where` is the place in the app's code that raised the error, as
-`<module>.<function>:<line>` (for example `host.desktop.api.DesktopApi.start_install:706`):
+`<module>.<function>:<line>` (for example `host.core.install.run_install:210`):
 the deepest frame in Eggie's own code, otherwise the deepest frame at all. It names modules,
 never files, so it holds no path from your computer. It is left out when the error has no
 traceback.

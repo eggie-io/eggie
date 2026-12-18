@@ -7,6 +7,7 @@ from __future__ import annotations
 import getpass
 import logging
 import re
+import socket
 import sys
 import threading
 from collections.abc import Callable, Mapping
@@ -27,7 +28,7 @@ _LOST_REPLY = re.compile(r"_returnValuesCallbacks(?:\.|\[[\"'])(\w+)")
 
 
 def who() -> dict[str, str]:
-    """The home folder and user name every message is scrubbed of."""
+    """The home folder, user name and computer name every message is scrubbed of."""
     try:
         home = str(Path.home())
     except Exception:
@@ -36,7 +37,11 @@ def who() -> dict[str, str]:
         user = getpass.getuser()
     except Exception:
         user = ""
-    return {"home": home, "user": user}
+    try:
+        host = socket.gethostname()
+    except Exception:
+        host = ""
+    return {"home": home, "user": user, "host": host}
 
 
 def make_sender(desktop, *, frozen: bool, env: Mapping[str, str]) -> EventSender:
@@ -82,10 +87,11 @@ def report_launch(sender: EventSender, settings: Settings, *, background: bool,
 
 
 def app_error(sender: EventSender, code: str, exc: BaseException | None, *,
-              home: str, user: str) -> None:
+              home: str, user: str, host: str = "") -> None:
     properties = {"error_code": code, "message": ""}
     if exc is not None:
-        properties["message"] = sanitize(f"{type(exc).__name__}: {exc}", home=home, user=user)
+        properties["message"] = sanitize(f"{type(exc).__name__}: {exc}",
+                                         home=home, user=user, host=host)
         where = error_place(exc)
         if where:
             properties["where"] = where
@@ -100,7 +106,7 @@ def _lost_reply(exc: BaseException | None) -> str | None:
     return found.group(1) if found else None
 
 
-def install_hooks(sender: EventSender, *, home: str, user: str) -> None:
+def install_hooks(sender: EventSender, *, home: str, user: str, host: str = "") -> None:
     previous_sys = sys.excepthook
     previous_thread = threading.excepthook
 
@@ -108,7 +114,7 @@ def install_hooks(sender: EventSender, *, home: str, user: str) -> None:
         if not isinstance(exc, Exception):
             return
         try:
-            app_error(sender, "uncaught", exc, home=home, user=user)
+            app_error(sender, "uncaught", exc, home=home, user=user, host=host)
         except Exception:
             log.debug("could not report an uncaught error", exc_info=True)
 

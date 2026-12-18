@@ -43,6 +43,19 @@ def test_sanitize_hides_other_absolute_paths_and_caps_length():
     assert "<path>" in out and len(out) <= 200
 
 
+def test_sanitize_hides_the_computer_name_on_its_own_and_without_its_domain():
+    # On WSL the guest's host name is the Windows computer name, often the person's.
+    out = sanitize("sudo: unable to resolve host ANAS-MACBOOK-PRO; ssh anas-macbook-pro.local",
+                   home="", user="", host="Anas-MacBook-Pro.local")
+    assert out == "sudo: unable to resolve host <computer>; ssh <computer>"
+
+
+def test_sanitize_leaves_only_text_json_can_carry():
+    # The service refuses a body with a lone surrogate, losing the whole event.
+    out = sanitize("cannot open caf\udcff", home="", user="")
+    assert out == "cannot open caf?"
+
+
 def test_sanitize_keeps_urls_intact():
     out = sanitize("cannot reach https://app.eggie.io/x", home="/home/u", user="u")
     assert "https://app.eggie.io/x" in out

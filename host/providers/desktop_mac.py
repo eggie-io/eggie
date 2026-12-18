@@ -43,6 +43,10 @@ class MacDesktop:
     def let_session_end_close(self, on_session_end) -> None:
         """Nothing to do: tray_mac's NSTerminateNow already lets logout through."""
 
+    def allow_folder_picks(self) -> None:
+        from .folder_pick_mac import allow_folder_picks
+        allow_folder_picks()
+
     def style_title_bar(self, window) -> None:
         """Nothing to do: the native macOS title bar follows the system theme."""
 

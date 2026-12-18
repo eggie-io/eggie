@@ -462,9 +462,10 @@ const REPORT_COPY = {
   too_many: "You've sent several reports just now. Please try again in an hour.",
   not_set_up: "Sending reports isn't set up in this build. Use Copy log instead.",
   nothing: "There's nothing to send from here.",
+  refused: "We couldn't send this report. Use Copy log and send us the text.",
 };
 // A second press can't fix these; every other failure reads as "not sent".
-const REPORT_FINAL = new Set(['too_many', 'not_set_up']);
+const REPORT_FINAL = new Set(['too_many', 'not_set_up', 'refused', 'no_report']);
 
 function reportParts() {
   const root = document.querySelector('[data-report]');
@@ -491,9 +492,13 @@ async function sendReport() {
   const send = part('send');
   const retry = part('retry');
   const error = part('error');
+  const cancels = reportParts().root.querySelectorAll('[data-report-close]');
   error.hidden = true;
   send.disabled = true;
   retry.disabled = true;
+  cancels.forEach((b) => { b.disabled = true; });
+  const sendLabel = send.textContent;
+  send.textContent = 'Sending…';
   let result;
   try {
     result = await api().send_report(part('share').checked, part('email').value);
@@ -502,6 +507,8 @@ async function sendReport() {
   }
   send.disabled = false;
   retry.disabled = false;
+  cancels.forEach((b) => { b.disabled = false; });
+  send.textContent = sendLabel;
   if (result.ok) {
     return reportResult([
       document.createTextNode('Sent. Your report number is '),
@@ -517,7 +524,8 @@ async function sendReport() {
     return part('email').focus();
   }
   const final = REPORT_FINAL.has(result.reason);
-  reportResult(final ? REPORT_COPY[result.reason] : REPORT_COPY.offline, !final);
+  const key = result.reason === 'no_report' ? 'nothing' : result.reason;
+  reportResult(final ? REPORT_COPY[key] : REPORT_COPY.offline, !final);
 }
 
 ACTIONS['send-report'] = async (node) => {

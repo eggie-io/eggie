@@ -42,7 +42,7 @@ the old tkinter wizard. `cli.setup` launches it. Tests: `tests/host/desktop/`.
 - `telemetry.py` — when the app sends its anonymous events (launch, setup run, job and uncaught
   errors) through `host/core/events.py`. `start_sender` builds the sender for both front doors,
   `main()` and `cli.setup`; `events=None` everywhere means send nothing.
-- `report.py` (in `host/core/`) / the `<dialog data-report>` in `ui/` — the Send report button beside
+- `host/core/report.py` and the `<dialog data-report>` in `ui/` — the Send report button beside
   every Copy log. `DesktopApi.report_preview` shows the cleaned text; `send_report` posts it only on
   the press, and the email only when ticked.
 - `lifecycle.py` / `settings.py` — pure launch-mode decision and the `settings.json` flags that

@@ -36,15 +36,19 @@ from .lifecycle import turn_on_autostart_once
 from .settings import AGENTS_DONE, Settings, done_flag
 from .telemetry import app_error, who
 from .vm_sign_in import sign_in_vm
-from .view import (REPORT_SCREENS, agent_cards, checkout_url, checkout_wait, cloud_card, connect_targets,
-                   default_kitchen_name, from_price, home_view, local_card, local_repair,
+from .view import (REPORT_SCREENS, agent_cards, checkout_url, checkout_wait, cloud_card,
+                   connect_targets, default_kitchen_name, from_price, home_view, local_card, local_repair,
                    new_kitchen, progress_event, region_tiles, route_for, rows_for, screen_for,
                    setup_rows, size_tiles, terminal_event)
 
 log = logging.getLogger(__name__)
 
 _FROZEN = object()
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+def _valid_email(email: str) -> bool:
+    return len(email) <= 254 and _EMAIL.fullmatch(email) is not None
 # Past WSL's own 30 s poweroff wait; a hung wsl.exe must not keep Quit from quitting.
 QUIT_STOP_TIMEOUT = 60.0
 
@@ -800,9 +804,11 @@ class DesktopApi:
         if not body.strip():
             return {"ok": False}
         step, code = self._last_failure or ("", "")
-        with self._report_lock:
-            self._report = {"screen": screen, "text": body, "step": step, "error_code": code}
         signed_in = bool(self._account and self._account.signed_in)
+        with self._report_lock:
+            self._report = {"screen": screen, "text": body, "step": step, "error_code": code,
+                            "signed_in": signed_in,
+                            "email": self._account.email if signed_in else ""}
         return {"ok": True, "text": body, "signed_in": signed_in,
                 "email": self._account.email if signed_in else ""}
 
@@ -826,11 +832,11 @@ class DesktopApi:
     def _post_report(self, kept: dict, share_email: bool, typed_email: str) -> dict:
         email = ""
         if share_email:
-            if self._account is not None and self._account.signed_in:
-                email = self._account.email
+            if kept["signed_in"]:
+                email = kept["email"]
             else:
                 email = str(typed_email).strip()
-                if not _EMAIL.match(email):
+                if not _valid_email(email):
                     self._restore_report(kept)
                     return {"ok": False, "reason": "bad_email"}
         body = {"context": self._events.context, "screen": kept["screen"], "log": kept["text"]}

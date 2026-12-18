@@ -169,3 +169,22 @@ def test_a_double_press_posts_once(tmp_path):
     release.set()
     t.join(5)
     assert first == [{"ok": True, "number": "R-ABC123"}] and len(bodies) == 1
+
+
+def test_malformed_emails_are_refused_and_a_plain_one_is_accepted(tmp_path):
+    posts = Posts()
+    api, _ = _api(tmp_path, posts)
+    api.report_preview("doctor", "x")
+    for bad in ("a@b..co", "a@.b.co", "a@b.co.", "a@b", "@b.co", "a@@b.co", "a" * 250 + "@b.co"):
+        assert api.send_report(True, bad) == {"ok": False, "reason": "bad_email"}, bad
+    assert posts.bodies == []
+    assert api.send_report(True, "ana@example.com")["ok"]
+
+
+def test_the_previewed_account_email_is_sent_even_after_signing_out(tmp_path):
+    posts = Posts()
+    api, _ = _api(tmp_path, posts, signed_in=True)
+    api.report_preview("doctor", "x")
+    api._account.signed_in = False
+    api.send_report(True, "typed@b.co")
+    assert posts.bodies[0]["email"] == "me@b.co"

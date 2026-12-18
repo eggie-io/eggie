@@ -1125,7 +1125,7 @@ button[aria-busy="true"]:disabled { opacity:1; }
 }
 
 /* Send report: opens over whatever screen asked, scrolls when the window is short. */
-.btn-send { --icon:var(--i-external); }
+.btn-send::before { display:none; }
 .report {
   width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 32px); padding:0; border:0;
   background:var(--paper); color:var(--ink); border-radius:var(--radius-md); box-shadow:var(--shadow-lg);
@@ -1140,3 +1140,4 @@ button[aria-busy="true"]:disabled { opacity:1; }
 }
 .report .field-name input { max-width:none; }
 .report-error { color:var(--danger); }
+@media (max-height: 600px) { .report-text { max-height:96px; } }

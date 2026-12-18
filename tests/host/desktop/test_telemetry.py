@@ -1,6 +1,7 @@
 """When the desktop app says it launched, and what an uncaught error sends."""
 from __future__ import annotations
 
+import re
 import sys
 import threading
 
@@ -81,8 +82,10 @@ def test_an_uncaught_thread_error_is_sent_and_still_reaches_the_old_hook(monkeyp
     thread.start()
     thread.join(5)
 
-    assert events.sent() == [("app_error", {"error_code": "uncaught",
-                                            "message": "OSError: cannot read ~/.eggie/x"})]
+    [(name, body)] = events.sent()
+    assert (name, body["error_code"], body["message"]) == (
+        "app_error", "uncaught", "OSError: cannot read ~/.eggie/x")
+    assert re.fullmatch(r"[\w.<>]+\.boom:\d+", body["where"])
     assert isinstance(seen[0], OSError)
 
 

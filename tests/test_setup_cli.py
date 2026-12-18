@@ -207,6 +207,7 @@ def test_headless_setup_reports_its_start_and_its_end(provisionable):
     runner.invoke(cli.app, ["setup", "--headless"])
     assert events.sent[-1][0] == "env_setup_step_failed"
     assert events.sent[-1][1]["step"] == "bootstrap"
+    assert events.sent[-1][1]["reason"] == "no network"
 
 
 def test_headless_setup_turns_on_open_at_login_once(provisionable):

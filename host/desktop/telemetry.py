@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from host.core import constants
-from host.core.events import EventSender, error_code, events_base, sanitize
+from host.core.events import EventSender, error_code, error_place, events_base, sanitize
 
 from .settings import FIRST_LAUNCH_SENT, Settings
 
@@ -83,8 +83,13 @@ def report_launch(sender: EventSender, settings: Settings, *, background: bool,
 
 def app_error(sender: EventSender, code: str, exc: BaseException | None, *,
               home: str, user: str) -> None:
-    message = sanitize(f"{type(exc).__name__}: {exc}", home=home, user=user) if exc else ""
-    sender.send("app_error", {"error_code": code, "message": message})
+    properties = {"error_code": code, "message": ""}
+    if exc is not None:
+        properties["message"] = sanitize(f"{type(exc).__name__}: {exc}", home=home, user=user)
+        where = error_place(exc)
+        if where:
+            properties["where"] = where
+    sender.send("app_error", properties)
 
 
 def _lost_reply(exc: BaseException | None) -> str | None:

@@ -255,5 +255,8 @@ def test_a_failed_job_is_reported_under_its_kind(tmp_path, events):
                      probe_fn=lambda p: Readiness(), events=events.sender)
     api.start_vm()
     api.jobs.join(timeout=5)
-    assert events.sent() == [("app_error", {"error_code": "vm/vm_start_failed",
-                                            "message": "ProviderError: limactl start failed"})]
+    [(name, body)] = events.sent()
+    assert (name, body["error_code"], body["message"]) == (
+        "app_error", "vm/vm_start_failed", "ProviderError: limactl start failed")
+    # The provider here is the test's, so our deepest frame is the job that called it.
+    assert body["where"].startswith("host.")

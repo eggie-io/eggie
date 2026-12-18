@@ -39,9 +39,9 @@ def _tail_bytes(text: str, limit: int) -> str:
 
 
 def build(screen_text: str, log_text: str, *, home: str, user: str, host: str) -> str:
-    # The service refuses a log containing NUL.
-    screen = scrub(screen_text, home=home, user=user, host=host).replace("\x00", "")
-    log = scrub(log_text, home=home, user=user, host=host).replace("\x00", "")
+    # The service refuses NUL; strip it first so it cannot split a name past the scrub.
+    screen = scrub(screen_text.replace("\x00", ""), home=home, user=user, host=host)
+    log = scrub(log_text.replace("\x00", ""), home=home, user=user, host=host)
     if not log.strip():
         return _tail_bytes(screen, MAX_LOG_BYTES)
     budget = MAX_LOG_BYTES - len((screen + _LOG_HEADER).encode("utf-8"))

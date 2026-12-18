@@ -23,6 +23,11 @@ def test_build_keeps_lines_and_removes_personal_details():
     assert out.count("\n") == screen.count("\n") + log.count("\n") + 3
 
 
+def test_build_removes_a_name_split_by_a_nul():
+    out = build("at C:\\Users\\Ana\x00 Maria\\x", "", **WHO)
+    assert "Maria" not in out and "\x00" not in out
+
+
 def test_build_cuts_from_the_start_and_keeps_the_end():
     log = ("x" * 99 + "\n") * 1024 + "CAUSE"
     out = build("screen text", log, **WHO)

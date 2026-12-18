@@ -55,8 +55,8 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
   for a VM with no ssh host, its `shell_argv` (`codex_remote.py`) with the file writers in `providers/` (`ssh_alias`, `claude_ssh`,
   `codex_app`).
 - `cli.py` — the typer app (`eggie setup|doctor|vm|port|up|status|logs|down|destroy|uninstall|
-  login|kitchens|connect|selfcheck`). `connect <claude|codex|cursor>` with one place (`--local` or
-  one `--kitchen`) ends with the app's own guide steps as plain text. `login` is the app's
+  login|kitchens|connect|selfcheck`). `connect <claude|codex|cursor|antigravity>` with one place
+  (`--local` or one `--kitchen`) ends with the app's own guide steps as plain text. `login` is the app's
   device-code sign-in from a terminal, on the app's own `account.json`: the app's account screens
   poll `signed_in()` to notice it. `login`, `kitchens` and `connect` are what
   `https://eggie.io/agent-ready.md` (in `eggie-landing`, with `install.ps1` and `install.sh`)

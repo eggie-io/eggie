@@ -98,7 +98,7 @@ eggie login                      # sign in to your Eggie account in the browser
 eggie kitchens                   # your kitchens: name, status, owner, title
 eggie connect                    # both agents, every kitchen you own, and this computer's VM
 eggie connect --kitchen shop     # one kitchen (repeatable); --local for the VM only
-eggie connect codex              # one agent: claude, codex or cursor
+eggie connect codex              # one agent: claude, codex, cursor or antigravity
 eggie connect --remove [...]     # undo, same selectors
 ```
 
@@ -110,7 +110,7 @@ window continues by itself after it), 3 that a setup is already running.
 It prints the sign-in link, opens it, and waits up to 10 minutes for the page to be finished.
 Kitchens need it; the VM on this computer does not.
 
-`cursor` sets up access only (the ssh host), which is all Cursor needs. With one agent and one
+`cursor` and `antigravity` set up access only (the ssh host), which is all those two need. With one agent and one
 place (`eggie connect claude --local`) the command ends with the clicks left in the agent's own
 app. That is the form `https://eggie.io/agent-ready.md` tells a coding agent to run when a person
 asks it to install Eggie.

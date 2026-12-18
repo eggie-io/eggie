@@ -11,7 +11,7 @@ one line in `index.json` — no code changes. Two readers, each validating only 
 
 | Field | Meaning |
 |---|---|
-| `home` | Directory under each account's home, e.g. `.codex`, or a list of them (Cursor: `.cursor` and its remote server's `.cursor-server`). Detection reads every one; `detect.ignore` applies to each. |
+| `home` | Directory under each account's home, e.g. `.codex`, or a list of them (Cursor: `.cursor` and its remote server's `.cursor-server`; Antigravity: `.gemini` and `.antigravity-hub-server`). Detection reads every one; `detect.ignore` applies to each. |
 | `instructions` | Files that get `instructions/eggie.md`: `/abs/path` written whole once, `~/path` as the `<!-- eggie:begin/end -->` block per account. |
 | `skills` | The `npx skills add -a` agent name. |
 | `detect.ignore` | Top-level names under `home` that Eggie's own install creates (instructions, skills). Anything else there means the agent connected. A setup's own files count too. |
@@ -47,6 +47,11 @@ guides, so there are no `mac` or `windows` blocks here.
   connected right after install. Check on a fresh VM with `ls -A ~/<home>`.
 - This folder is copied into the web image (`--build-context agents=…`) and read from
   `/opt/eggie/runtime/agents` on the VM by both the runner and the API.
+- Antigravity takes a typed `user@host:port` but has no place for a key file: the key reaches it
+  only through `~/.ssh/config`. So its guide's `card` holds the lines to add to that file, one per
+  row, not form fields. `Host {host}` keeps each kitchen's entry apart without a `HostName`. Its skills
+  need no folder of their own: `npx skills add -a antigravity` writes only `~/.agents/skills`, which
+  Antigravity reads, and nothing under `.gemini`.
 - An agent running outside the VM never sees its `~/` instructions. Codex on Windows reads
   `AGENTS.md` from the folder it opened, the reason for `/opt/eggie/projects/AGENTS.md`: there
   the stop-if-not-in-the-VM check still reaches it.

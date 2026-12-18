@@ -384,9 +384,13 @@ class _Agent(str, Enum):
     claude = "claude"
     codex = "codex"
     cursor = "cursor"
+    antigravity = "antigravity"
 
 
-_AGENT_GUIDES = {_Agent.claude: "claude-code", _Agent.codex: "codex", _Agent.cursor: "cursor"}
+_AGENT_GUIDES = {_Agent.claude: "claude-code", _Agent.codex: "codex", _Agent.cursor: "cursor",
+                 _Agent.antigravity: "antigravity"}
+# Agents with no entry of their own: they need only the way in.
+_ACCESS_ONLY = {_Agent.cursor, _Agent.antigravity}
 
 
 def _default_guide(agent: _Agent, kind: str, ssh_host: str, kitchen: str) -> list[str]:
@@ -413,7 +417,7 @@ _guide_factory = _default_guide  # tests override this
 
 @app.command()
 def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
-                                           help="Only this agent. cursor: access only."),
+                                           help="Only this agent. cursor, antigravity: access only."),
             kitchen: list[str] = typer.Option(None, "--kitchen", metavar="NAME",
                                               help="Only this kitchen; repeatable."),
             local: bool = typer.Option(False, "--local", help="Only the VM on this computer."),
@@ -426,8 +430,7 @@ def connect(agent: _Agent = typer.Argument(None, case_sensitive=False,
     if agent is None:
         agents = {"claude", "codex"}
     else:
-        # Cursor has no entry of its own: it needs only the way in.
-        agents = set() if agent is _Agent.cursor else {agent.value}
+        agents = set() if agent in _ACCESS_ONLY else {agent.value}
     kitchens = list(dict.fromkeys(kitchen or []))
     vm_named = local
     with _vm_errors():

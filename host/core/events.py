@@ -6,6 +6,7 @@ import logging
 import queue
 import re
 import threading
+import traceback
 import urllib.request
 import uuid
 from collections.abc import Callable, Mapping
@@ -34,6 +35,7 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # before "/" keep "~/x", "https://h/x" and "and/or" intact.
 _PATH = re.compile(r"\b[A-Za-z]:[\\/]\S*|(?<![\w~:./])/\S*")
 _MAX_MESSAGE = 200
+_MAX_PLACE = 120
 _CONTEXT_FIELDS = {
     "app_version": (re.compile(r"[0-9A-Za-z.+-]+"), 32),
     "os_version": (re.compile(r"[0-9A-Za-z._-]+"), 32),
@@ -54,6 +56,32 @@ def error_code(exc: BaseException) -> str:
     return f"{code}:{hresult.group(0).lower()}" if hresult else code
 
 
+def failure_reason(exc: BaseException, *, home: str, user: str, host: str = "") -> str:
+    from host.core.install import InstallError
+
+    # InstallError's own text repeats the step name the event already carries.
+    text = exc.message if isinstance(exc, InstallError) else str(exc)
+    return sanitize(text, home=home, user=user, host=host)
+
+
+def _ours(module: str) -> bool:
+    return module in ("host", "__main__") or module.startswith("host.")
+
+
+def error_place(exc: BaseException) -> str:
+    """`<module>.<function>:<line>` of the deepest frame in our code, else the deepest at all.
+
+    Module names, never file names: a frozen app's files sit in the person's temp folder.
+    """
+    places = [(frame.f_globals.get("__name__") or "?", frame.f_code.co_qualname, line)
+              for frame, line in traceback.walk_tb(exc.__traceback__)]
+    if not places:
+        return ""
+    module, function, line = next((p for p in reversed(places) if _ours(p[0])), places[-1])
+    place = re.sub(r"[^A-Za-z0-9_.<>:]", "", f"{module}.{function}:{line}")
+    return place[-_MAX_PLACE:]
+
+
 def _home_variants(home: str) -> set[str]:
     if not home:
         return set()
@@ -66,7 +94,7 @@ def _home_variants(home: str) -> set[str]:
     return out
 
 
-def sanitize(text: str, *, home: str, user: str) -> str:
+def sanitize(text: str, *, home: str, user: str, host: str = "") -> str:
     # A home with a space ("Ana Maria") must go as a whole, before the
     # username and the generic path rule can split it.
     # Covers repr-escaped argv (doubled backslashes) and the WSL /mnt/<drive> form;
@@ -74,9 +102,13 @@ def sanitize(text: str, *, home: str, user: str) -> str:
     for variant in sorted(_home_variants(home), key=len, reverse=True):
         text = re.sub(re.escape(variant), "~", text, flags=re.I)
     text = _EMAIL.sub("<email>", text)
+    # Before the user name, which is often the computer name's first part ("ana-pc").
+    for name in sorted({host, host.split(".")[0]} - {""}, key=len, reverse=True):
+        text = re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-])", "<computer>", text, flags=re.I)
     if user:
         text = re.sub(rf"(?<!\w){re.escape(user)}(?!\w)", "<user>", text, flags=re.I)
     text = _PATH.sub("<path>", text)
+    text = text.encode("utf-8", "replace").decode("utf-8")
     return " ".join(text.split())[:_MAX_MESSAGE]
 
 

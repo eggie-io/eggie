@@ -126,3 +126,46 @@ def test_empty_report_is_not_kept(tmp_path):
     log.write_text("", encoding="utf-8")
     assert api.report_preview("doctor", "") == {"ok": False}
     assert api.send_report(False, "") == {"ok": False, "reason": "no_report"}
+
+
+def test_a_later_install_does_not_carry_the_earlier_failure(tmp_path):
+    class Boom(RuntimeError):
+        code = "vm_import_failed"
+
+    def fail():
+        raise Boom("no")
+
+    posts = Posts()
+    plans = iter([[Step("create_vm", fail)], [Step("create_vm", lambda: None)]])
+    api, _ = _api(tmp_path, posts)
+    api._steps_factory = lambda: next(plans)
+    for _ in range(2):
+        api.start_install()
+        api.jobs.join(timeout=5)
+    api.report_preview("install:failed", "x")
+    api.send_report(False, "")
+    assert "step" not in posts.bodies[0] and "error_code" not in posts.bodies[0]
+
+
+def test_a_double_press_posts_once(tmp_path):
+    import threading
+
+    release, started = threading.Event(), threading.Event()
+    bodies = []
+
+    def post(url, data):
+        bodies.append(data)
+        started.set()
+        release.wait(5)
+        return b'{"number": "R-ABC123"}'
+
+    api, _ = _api(tmp_path, post)
+    api.report_preview("doctor", "x")
+    first = []
+    t = threading.Thread(target=lambda: first.append(api.send_report(False, "")))
+    t.start()
+    assert started.wait(5)
+    assert api.send_report(False, "") == {"ok": False, "reason": "no_report"}
+    release.set()
+    t.join(5)
+    assert first == [{"ok": True, "number": "R-ABC123"}] and len(bodies) == 1

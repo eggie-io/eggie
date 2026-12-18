@@ -111,6 +111,7 @@ class DesktopApi:
         self._log_path = log_path
         self._report_post = report_post
         self._report: dict | None = None
+        self._report_lock = threading.Lock()
         self._last_failure: tuple[str, str] | None = None
         self._ui_dir = Path(ui_dir) if ui_dir else Path(__file__).resolve().parent / "ui"
         self._manifests: list | None = None
@@ -701,6 +702,7 @@ class DesktopApi:
                     return
                 emit(progress_event(progress))
 
+            self._last_failure = None
             self._events.send("env_setup_started")
             started = self._clock()
             try:
@@ -798,15 +800,30 @@ class DesktopApi:
         if not body.strip():
             return {"ok": False}
         step, code = self._last_failure or ("", "")
-        self._report = {"screen": screen, "text": body, "step": step, "error_code": code}
+        with self._report_lock:
+            self._report = {"screen": screen, "text": body, "step": step, "error_code": code}
         signed_in = bool(self._account and self._account.signed_in)
         return {"ok": True, "text": body, "signed_in": signed_in,
                 "email": self._account.email if signed_in else ""}
 
     def send_report(self, share_email: bool, typed_email: str) -> dict:
-        kept = self._report
+        # Taken before the slow post so a second press finds nothing to send.
+        with self._report_lock:
+            kept, self._report = self._report, None
         if kept is None:
             return {"ok": False, "reason": "no_report"}
+        try:
+            return self._post_report(kept, share_email, typed_email)
+        except BaseException:
+            self._restore_report(kept)
+            raise
+
+    def _restore_report(self, kept: dict) -> None:
+        with self._report_lock:
+            if self._report is None:
+                self._report = kept
+
+    def _post_report(self, kept: dict, share_email: bool, typed_email: str) -> dict:
         email = ""
         if share_email:
             if self._account is not None and self._account.signed_in:
@@ -814,6 +831,7 @@ class DesktopApi:
             else:
                 email = str(typed_email).strip()
                 if not _EMAIL.match(email):
+                    self._restore_report(kept)
                     return {"ok": False, "reason": "bad_email"}
         body = {"context": self._events.context, "screen": kept["screen"], "log": kept["text"]}
         if kept["screen"].startswith("install:"):
@@ -826,8 +844,8 @@ class DesktopApi:
         try:
             number = report.send(self._events.base, body, post=self._report_post)
         except report.ReportNotSent as e:
+            self._restore_report(kept)
             return {"ok": False, "reason": e.reason}
-        self._report = None
         return {"ok": True, "number": number}
 
     def start_vm(self) -> dict:

@@ -11,14 +11,15 @@ WHO = {"home": r"C:\Users\Ana Maria", "user": "ana", "host": "ana-pc"}
 
 
 def test_build_keeps_lines_and_removes_personal_details():
-    screen = "Setup failed\nfile C:\\Users\\Ana Maria\\x\nmail ana@example.com"
+    screen = "Setup\x00 failed\nfile C:\\Users\\Ana Maria\\x\nmail ana@example.com"
     log = ("a C:\\\\Users\\\\Ana Maria\\\\x\nb /mnt/c/Users/Ana Maria/x\n"
-           "c ana-pc says hi\nd user ana here")
+           "c ana-pc says\x00 hi\nd user ana here")
     out = build(screen, log, **WHO)
     for secret in ("Ana", "Maria", "ana@example.com", "ana-pc", "ana"):
         assert secret not in out
     for marker in ("~", "<email>", "<computer>", "<user>"):
         assert marker in out
+    assert "\x00" not in out
     assert out.count("\n") == screen.count("\n") + log.count("\n") + 3
 
 

@@ -58,6 +58,7 @@ def test_connect_exits_1_when_any_line_fails(monkeypatch):
     (["claude"], ("connect", {"claude"}, None, True)),
     # Cursor has no entry of its own: access only.
     (["cursor", "--local"], ("connect", set(), [], True)),
+    (["antigravity", "--kitchen", "a"], ("connect", set(), ["a"], False)),
     (["--remove"], ("remove", {"claude", "codex"}, None, True)),
     (["codex", "--kitchen", "shop", "--remove"], ("remove", {"codex"}, ["shop"], False)),
 ])

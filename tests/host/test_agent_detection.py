@@ -50,6 +50,17 @@ def test_wsl_finds_each_agents_windows_app(tmp_path):
     assert wsl.agent_app("cursor") == str(cursor)
 
 
+def test_antigravity_is_found_by_its_app_not_the_ide_beside_it(tmp_path):
+    (tmp_path / "Antigravity.app").mkdir()
+    assert LimaProvider(applications=tmp_path).agent_app("antigravity") == str(tmp_path / "Antigravity.app")
+
+    _touch(tmp_path / "Programs" / "Antigravity" / "Antigravity IDE.exe")
+    wsl = Wsl2Provider(env={"LOCALAPPDATA": str(tmp_path)})
+    assert wsl.agent_installed("antigravity") is False
+    app = _touch(tmp_path / "Programs" / "Antigravity" / "Antigravity.exe")
+    assert wsl.agent_app("antigravity") == str(app)
+
+
 def test_wsl_finds_the_older_claude_installer(tmp_path):
     old = _touch(tmp_path / "AnthropicClaude" / "claude.exe")
     wsl = Wsl2Provider(env={"LOCALAPPDATA": str(tmp_path)})

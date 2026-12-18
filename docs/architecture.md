@@ -2,7 +2,7 @@
 
 Eggie gives a non-technical user a Linux VM on their own computer that runs any
 `docker-compose` project and hands back a URL for it. Users and their coding agents (Claude
-Code, Codex, Cursor) work inside that VM. This page is the map; the `CLAUDE.md` in each folder
+Code, Codex, Cursor, Antigravity) work inside that VM. This page is the map; the `CLAUDE.md` in each folder
 has the detail.
 
 ## The two halves

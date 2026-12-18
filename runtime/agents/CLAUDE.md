@@ -47,8 +47,9 @@ guides, so there are no `mac` or `windows` blocks here.
   connected right after install. Check on a fresh VM with `ls -A ~/<home>`.
 - This folder is copied into the web image (`--build-context agents=…`) and read from
   `/opt/eggie/runtime/agents` on the VM by both the runner and the API.
-- Antigravity has no form for SSH details: it lists the hosts in the person's `~/.ssh/config`. So
-  its guide's `card` holds the lines to add to that file, one per row, not form fields. Its skills
+- Antigravity takes a typed `user@host:port` but has no place for a key file: the key reaches it
+  only through `~/.ssh/config`. So its guide's `card` holds the lines to add to that file, one per
+  row, not form fields. `Host {host}` keeps each kitchen's entry apart without a `HostName`. Its skills
   need no folder of their own: `npx skills add -a antigravity` writes only `~/.agents/skills`, which
   Antigravity reads, and nothing under `.gemini`.
 - An agent running outside the VM never sees its `~/` instructions. Codex on Windows reads

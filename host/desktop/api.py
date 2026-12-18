@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -19,7 +20,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
-from host.core import constants
+from host.core import constants, report
 from host.client import ApiError, ApiUnavailableError
 from host.core.cloud.account import NotSignedIn
 from host.core.cloud.client import web_app_url
@@ -35,7 +36,7 @@ from .lifecycle import turn_on_autostart_once
 from .settings import AGENTS_DONE, Settings, done_flag
 from .telemetry import app_error, who
 from .vm_sign_in import sign_in_vm
-from .view import (agent_cards, checkout_url, checkout_wait, cloud_card, connect_targets,
+from .view import (REPORT_SCREENS, agent_cards, checkout_url, checkout_wait, cloud_card, connect_targets,
                    default_kitchen_name, from_price, home_view, local_card, local_repair,
                    new_kitchen, progress_event, region_tiles, route_for, rows_for, screen_for,
                    setup_rows, size_tiles, terminal_event)
@@ -43,6 +44,7 @@ from .view import (agent_cards, checkout_url, checkout_wait, cloud_card, connect
 log = logging.getLogger(__name__)
 
 _FROZEN = object()
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # Past WSL's own 30 s poweroff wait; a hung wsl.exe must not keep Quit from quitting.
 QUIT_STOP_TIMEOUT = 60.0
 
@@ -56,7 +58,8 @@ class DesktopApi:
                  stop_timeout=QUIT_STOP_TIMEOUT, log_path=None, desktop=None,
                  events: EventSender | None = None, clock=time.monotonic,
                  cloud=None, sleep=time.sleep, open_url=None,
-                 ui_dir=None, home=None, env=None, connector_factory=None):
+                 ui_dir=None, home=None, env=None, connector_factory=None,
+                 report_post=None):
         self._provider = provider
         self._events = events or EventSender(None, {})
         self._clock = clock
@@ -106,6 +109,9 @@ class DesktopApi:
         self._runtime_update_error = ""
         self._stop_timeout = stop_timeout
         self._log_path = log_path
+        self._report_post = report_post
+        self._report: dict | None = None
+        self._last_failure: tuple[str, str] | None = None
         self._ui_dir = Path(ui_dir) if ui_dir else Path(__file__).resolve().parent / "ui"
         self._manifests: list | None = None
         # Where the connect steps write: the same files Connector uses.
@@ -703,6 +709,7 @@ class DesktopApi:
                 learned = self._provider.take_setup_telemetry()
                 if isinstance(e, (InstallError, DeadEnd)):
                     step = e.step if isinstance(e, InstallError) else "preflight"
+                    self._last_failure = (step, error_code(e))
                     self._events.send("env_setup_step_failed", {
                         "step": step, "error_code": error_code(e),
                         "reason": failure_reason(e, **who()), **learned})
@@ -783,6 +790,45 @@ class DesktopApi:
         if self._log_path is not None:
             text += f"\nLog file: {self._log_path}"
         return {"ok": diagnosis.ok, "text": text}
+
+    def report_preview(self, screen: str, text: str) -> dict:
+        if screen not in REPORT_SCREENS:
+            return {"ok": False}
+        body = report.build(text, report.log_tail(self._log_path), **who())
+        if not body.strip():
+            return {"ok": False}
+        step, code = self._last_failure or ("", "")
+        self._report = {"screen": screen, "text": body, "step": step, "error_code": code}
+        signed_in = bool(self._account and self._account.signed_in)
+        return {"ok": True, "text": body, "signed_in": signed_in,
+                "email": self._account.email if signed_in else ""}
+
+    def send_report(self, share_email: bool, typed_email: str) -> dict:
+        kept = self._report
+        if kept is None:
+            return {"ok": False, "reason": "no_report"}
+        email = ""
+        if share_email:
+            if self._account is not None and self._account.signed_in:
+                email = self._account.email
+            else:
+                email = str(typed_email).strip()
+                if not _EMAIL.match(email):
+                    return {"ok": False, "reason": "bad_email"}
+        body = {"context": self._events.context, "screen": kept["screen"], "log": kept["text"]}
+        if kept["screen"].startswith("install:"):
+            if kept["step"]:
+                body["step"] = kept["step"]
+            if kept["error_code"]:
+                body["error_code"] = kept["error_code"]
+        if email:
+            body["email"] = email
+        try:
+            number = report.send(self._events.base, body, post=self._report_post)
+        except report.ReportNotSent as e:
+            return {"ok": False, "reason": e.reason}
+        self._report = None
+        return {"ok": True, "number": number}
 
     def start_vm(self) -> dict:
         def work(emit):

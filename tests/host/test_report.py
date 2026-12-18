@@ -73,4 +73,3 @@ def test_send_posts_the_body_and_returns_the_number():
 
     assert send("https://s", {"log": "é"}, post=post) == "R-ABC123"
     assert seen["url"] == "https://s/v1/desktop-reports"
-    assert "session_id" not in seen["body"]

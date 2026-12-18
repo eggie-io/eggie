@@ -259,30 +259,20 @@ def test_runtime_installs_into_the_providers_data_root(tmp_path, monkeypatch):
     assert isinstance(runtime, Runtime)
     assert "Lima" in runtime.label
     emit = lambda done, total: None
-    runtime.run(emit)
+    result = runtime.run(emit)
+    assert result is None, "the step's message must be text, never a Path"
     assert seen == {"root": tmp_path, "on_progress": emit}
 
 
-def test_runtime_rebinds_limactl_to_the_path_the_install_produced(monkeypatch):
-    # find_limactl() ran before this download existed and resolved to the
-    # bare name -- an app launched by LaunchServices has no PATH Homebrew is
-    # on. Without the rebind, create_vm is the first thing to shell out to
-    # "limactl" and fails with FileNotFoundError, on every first run.
-    resolved = {}
+def test_a_mac_without_lima_has_no_vm_rather_than_a_broken_one():
+    # A signed-in Mac that only uses cloud kitchens never installed Lima.
+    # Raising here drew This computer as a VM that failed to start.
+    def no_lima(argv):
+        raise FileNotFoundError(2, "No such file or directory", argv[0])
 
-    def fake_install(root, *, on_progress=None):
-        resolved["on_progress"] = on_progress
-        return root / "lima" / "bin" / "limactl"
-
-    monkeypatch.setattr(lima_install, "install", fake_install)
-    data_root = Path("/wherever")
-    provider = LimaProvider(name="eggie-vm", limactl="limactl",
-                            runner=FakeRunner(), data_root=data_root)
-    emit = lambda done, total: None
-    result = provider.runtime().run(emit)
-    assert result is None, "the step's message must be text, never a Path"
-    assert provider.limactl == str(data_root / "lima" / "bin" / "limactl")
-    assert resolved["on_progress"] is emit
+    provider = make(no_lima)
+    assert provider.exists() is False
+    assert provider.running() is False
 
 
 def test_the_wsl2_provider_has_nothing_to_install():

@@ -91,3 +91,65 @@ def test_each_dead_end_check_names_its_code():
     diag = preflight_checks(**{**HEALTHY, "hypervisor_present": False,
                                "firmware_virtualization": False, "free_gb": 1.0})
     assert sorted(c.code for c in diag.dead_ends) == ["cpu_virtualization_off", "low_disk_space"]
+
+
+VIRT_OFF_LOW_DISK = {**HEALTHY, "hypervisor_present": False,
+                     "firmware_virtualization": False, "free_gb": 1.0}
+
+
+def _dead_end(**checks):
+    import pytest
+    from host.core.install import DeadEnd, preflight_step
+
+    class Provider:
+        def preflight(self):
+            return preflight_checks(**checks)
+
+    with pytest.raises(DeadEnd) as e:
+        preflight_step(Provider())
+    return e.value
+
+
+def test_a_dead_end_carries_every_failing_check_in_order():
+    e = _dead_end(**VIRT_OFF_LOW_DISK)
+    assert [c.code for c in e.checks] == ["cpu_virtualization_off", "low_disk_space"]
+    assert e.code == "cpu_virtualization_off"
+
+
+def test_virtualization_off_reads_in_plain_words():
+    from host.core.install import dead_end_copy
+
+    copy = dead_end_copy(_dead_end(**VIRT_OFF_LOW_DISK).checks[0])
+    assert copy.title == "Your computer has virtualization turned off"
+    assert copy.help_url == "https://eggie.io/docs/enable-virtualization"
+    words = copy.title + copy.text
+    assert "VT-x" not in words and "BIOS" not in words
+    assert "virtualization available" not in words
+
+
+def test_each_preflight_dead_end_has_its_own_plain_title():
+    from host.core.install import dead_end_copy
+
+    e = _dead_end(**{**VIRT_OFF_LOW_DISK, "build": 1})
+    assert [dead_end_copy(c).title for c in e.checks] == [
+        "Windows needs an update first",
+        "Your computer has virtualization turned off",
+        "Not enough free disk space"]
+
+
+def test_an_uncatalogued_dead_end_falls_back_to_its_fix():
+    from host.core.install import dead_end_copy
+    from host.core.provider import CheckResult
+
+    copy = dead_end_copy(CheckResult("Thing", False, "do x"))
+    assert copy.title == "This computer needs a change before setup can continue"
+    assert (copy.text, copy.help_url) == ("do x", "")
+
+
+def test_help_url_comes_only_from_the_table():
+    from host.core.install import help_url
+
+    assert help_url("cpu_virtualization_off") == "https://eggie.io/docs/enable-virtualization"
+    assert help_url("low_disk_space") == ""
+    assert help_url("https://evil.example") == ""
+    assert help_url(None) == ""

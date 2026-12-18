@@ -37,7 +37,8 @@ LIFECYCLE_SURFACE = {
 INSTALL_SURFACE = {"image", "register_resume", "location", "terminal",
                    "remediable", "runtime", "access", "ssh_shortcut",
                    "restart_after_first_bootstrap",
-                   "recover_warning", "installer_asset", "launch_installer"}
+                   "recover_warning", "installer_asset", "launch_installer",
+                   "take_setup_telemetry"}
 
 
 # What `eggie connect` and the desktop app's Connect an agent ask of the machine:

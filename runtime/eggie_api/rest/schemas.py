@@ -45,6 +45,10 @@ class CloneRepo(BaseModel):
     id: str | None = None
 
 
+class PutOnGitHub(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
 class AddAddress(BaseModel):
     hostname: str
 

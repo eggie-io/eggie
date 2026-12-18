@@ -40,6 +40,15 @@ function Eggie { & $py -m host.cli @args }
 $tag = 'local'
 $stage = '/opt/eggie/dev'    # mirror of the checkout parts build.sh needs
 
+# Process.Start wraps a redirected stdin in a writer of Console.InputEncoding
+# and flushes it at once: under code page 65001 (Windows' "Beta: Use Unicode
+# UTF-8" setting) that is a BOM ahead of every byte Invoke-Vm sends, which
+# turns `set` into `﻿set` for bash and breaks the gzip magic for tar. A
+# BOM-less UTF-8 keeps the code page and drops the BOM.
+if ([Console]::InputEncoding.GetPreamble().Length) {
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
+}
+
 function Say($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Fail($msg) { Write-Host "dev: $msg" -ForegroundColor Red; exit 1 }
 

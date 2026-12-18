@@ -154,6 +154,13 @@ and a host release. Prefer additive changes.
   `install/lib/github-apply.sh` as root, which echoes the generation into `applied.json`. "Ready"
   only when the two match; `applied.json` missing after 30 s means the runtime predates the feature.
   `POST /github/clone` passes the token to git only through the child's environment.
+  **Put on GitHub** (`services/github_publish.py`, `domain/github_publish.py`, `/api` only):
+  `GET|POST /api/projects/{id}/github` → job kind `github` (`preparing`/`creating`/`uploading`):
+  git init, `.gitignore` lines, refuse a `.env` in the index or any commit and files > 100 MB,
+  commit as the connected user, private repo, `origin`, push. `origin` is the only record, so a
+  retry only uploads. Payload `repo` needs a `refs/remotes/origin/*` ref (`infra.github.uploaded`),
+  `remote_elsewhere` marks a non-GitHub origin. Every git call goes through `git_argv`
+  (`safe.directory=*`: agents own folders as another uid; hooks off).
 - **Public URL** (`services/public.py`, `infra/tunnel.py`) — a project's temporary public URL. The Eggie service owns the
   Cloudflare tunnel and its routing; the VM asks for a URL, keeps the token in
   `/opt/eggie/tunnel/token` (0640, present only while a URL is on; the directory is mounted
@@ -223,7 +230,10 @@ and a host release. Prefer additive changes.
   `origin` is `new`/`github`/`folder`; `POST /projects` accepts only `new` and `folder`, clone sets `github`.
 - Anything the API creates inside a project must be group-writable: login users are never the
   API's uid. `install.sh`'s default ACL on `/opt/eggie/projects` handles that under the API's
-  umask 022; `clone_argv`'s `umask 002` predates it and is harmless.
+  umask 022; `clone_argv`'s `umask 002` predates it and is harmless. The reverse direction:
+  files a login user copies in (`cp`, `rsync`) keep 644/755 whatever the ACL, so Start and Put
+  on GitHub call `docker.ensure_writable` on the paths they write, which repairs only those, as
+  root (`infra/permissions.py`). Never widen it to the whole tree: it would open data folders.
 - A database whose data sits in a project folder (`./pgdata:/var/lib/postgresql/data`) travels as
   project files: a push replaces the kitchen's copy and gives it the project files' group and modes,
   which Postgres refuses (it wants its own user and 0700). Data belongs in a named volume, as the

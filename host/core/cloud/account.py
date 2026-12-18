@@ -17,7 +17,7 @@ _ENDED = {"access_denied": "denied", "expired_token": "expired", "invalid_grant"
 
 
 class NotSignedIn(Exception):
-    def __init__(self, message: str = "Open the Eggie app and sign in first."):
+    def __init__(self, message: str = "Not signed in to Eggie. Run: eggie login"):
         super().__init__(message)
 
 
@@ -128,6 +128,24 @@ class CloudAccount:
             # Signed in all the same; email and first name stay empty.
             pass
         return "signed_in"
+
+    def wait(self) -> str:
+        """poll_once until the person finishes in the browser or the code runs out."""
+        while True:
+            sign_in = self.pending
+            if sign_in is None:
+                return "expired"
+            self._sleep(sign_in.interval)
+            if self.signed_in:
+                # The app finished its own sign-in on this file first.
+                self._pending = None
+                return "signed_in"
+            outcome = self.poll_once()
+            if outcome != "pending":
+                return outcome
+
+    def drop_pending(self) -> None:
+        self._pending = None
 
     def access_token(self) -> str:
         data = self._read()

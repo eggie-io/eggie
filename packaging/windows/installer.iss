@@ -18,6 +18,14 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=force
+#ifdef SIGN
+; build.ps1 passes /DSIGN and the "eggie" sign tool (/Seggie=...) when it
+; signs: ISCC then signs the setup and the uninstaller inside it.
+SignTool=eggie
+SignedUninstaller=yes
+SignToolRetryCount=3
+SignToolRetryDelay=10000
+#endif
 
 [Files]
 Source: "..\..\dist\Eggie\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

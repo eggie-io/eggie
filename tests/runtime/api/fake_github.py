@@ -36,6 +36,12 @@ class FakeGitHub:
     def repos(self, token, page):
         return self._next("repos", token, page)
 
+    def create_repo(self, token, name):
+        return self._next("create_repo", token, name)
+
+    def repo_exists(self, token, full_name):
+        return self._next("repo_exists", token, full_name)
+
 
 def err(code, interval=None):
     return GitHubError(code, code, 401 if code == "bad_credentials" else 200, interval)

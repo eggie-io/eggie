@@ -27,7 +27,12 @@ foreach ($cand in @(@('py', '-3.12'), @('py', '-3'), @('python', ''))) {
     $exe = $cand[0]
     $pre = @($cand[1] | Where-Object { $_ })
     if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
-    $ok = & $exe @pre '-c' 'import sys;print(sys.version_info>=(3,12))' 2>$null
+    # PowerShell 5.1 turns redirected native stderr into errors that 'Stop' makes fatal,
+    # so a missing `py -3.12` ("No suitable Python runtime found") would end the script.
+    $ok = & {
+        $ErrorActionPreference = 'Continue'
+        & $exe @pre '-c' 'import sys;print(sys.version_info>=(3,12))' 2>$null
+    }
     if ($ok -eq 'True') { $pyExe = $exe; $pyArgs = $pre; break }
 }
 if (-not $pyExe) {

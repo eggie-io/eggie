@@ -25,6 +25,7 @@ ERROR_CODES = frozenset({
     "api_error", "verify_no_answer", "verify_http_error", "verify_not_running",
     "verify_no_address", "verify_cleanup_failed", "job_timeout", "job_failed",
     "vm_remove_failed", "wsl_restart_failed", "vm_running", "webview_unavailable", "uncaught",
+    "bridge_reply_lost",
 })
 
 _HRESULT = re.compile(r"0x[0-9a-fA-F]{8}")

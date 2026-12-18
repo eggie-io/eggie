@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from host.core.constants import API_UNCONFIGURED
+from host.core.provider import CheckResult
 
 # Resolved from this module rather than from cli.py: cli.py is the frozen
 # entry script, whose __file__ points at the bundle root instead of at
@@ -94,6 +98,9 @@ class Step:
     # of with nothing. Only the two download steps set it; every other step,
     # and every toy step in the tests, keeps the no-argument signature.
     progress: bool = False
+    # When true, `run` is called with a `say(message)` callable that replaces
+    # the row's "Working…" with the message. Exclusive with `progress`.
+    says: bool = False
 
 
 # Shown when RunOnce relaunches setup at logon: a window that opens by itself
@@ -113,6 +120,65 @@ class InstallError(RuntimeError):
         self.action = action
 
 
+SETUP_LOCK = "setup.lock"
+_LOCK_BEAT = 5.0
+_LOCK_STALE = 30.0
+
+
+class SetupRunning(RuntimeError):
+    def __init__(self):
+        super().__init__("Setup is already running on this computer. "
+                         "Wait for it to finish.")
+
+
+def setup_running(root: Path, *, clock=time.time) -> bool:
+    try:
+        return clock() - (Path(root) / SETUP_LOCK).stat().st_mtime < _LOCK_STALE
+    except OSError:
+        return False
+
+
+def _remove(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # A scanner holding the file open: it goes stale by itself.
+        pass
+
+
+@contextmanager
+def setup_lock(root: Path, *, clock=time.time):
+    """One setup at a time, the window's or `eggie setup --headless`. The file
+    is re-stamped while its setup runs, so one a killed process left stops counting."""
+    path = Path(root) / SETUP_LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            if setup_running(root, clock=clock):
+                raise SetupRunning() from None
+            _remove(path)
+    else:
+        raise SetupRunning()
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(_LOCK_BEAT):
+            try:
+                os.utime(path)
+            except OSError:
+                pass
+
+    threading.Thread(target=beat, daemon=True, name="eggie-setup-lock").start()
+    try:
+        yield
+    finally:
+        stop.set()
+        _remove(path)
+
+
 def run_install(steps: list[Step], state: InstallState,
                 report: Callable[[Progress], None]) -> None:
     done = state.completed()
@@ -122,18 +188,26 @@ def run_install(steps: list[Step], state: InstallState,
             continue
         report(Progress(step.name, "running"))
         try:
-            message = step.run(_emitter(step.name, report)) if step.progress else step.run()
+            if step.progress:
+                message = step.run(_emitter(step.name, report))
+            elif step.says:
+                message = step.run(lambda text: report(Progress(step.name, "running", text)))
+            else:
+                message = step.run()
         except RebootRequired:
             # The reboot itself satisfies the gate; resuming must step past it.
             state.mark(step.name)
             report(Progress(step.name, "reboot"))
             raise
-        except DeadEnd as e:
-            report(Progress(step.name, "failed", str(e)))
+        except DeadEnd:
+            # No message: its text is technical, and both front doors follow
+            # with the plain words of dead_end_copy.
+            report(Progress(step.name, "failed"))
             raise
         except Exception as e:
             report(Progress(step.name, "failed", str(e)))
-            raise InstallError(step.name, str(e), step.action) from e
+            action = _CODE_ACTIONS.get(getattr(e, "code", None), step.action)
+            raise InstallError(step.name, str(e), action) from e
         # An always-run step is never persisted: recording it would claim a
         # proof that is only valid for the run that produced it.
         if not step.always_run:
@@ -163,11 +237,59 @@ def _emitter(name: str, report: Callable[[Progress], None]):
 
 
 class DeadEnd(RuntimeError):
-    """A blocking check no code can fix — the user must act."""
+    """A blocking check no code can fix — the user must act.
 
-    def __init__(self, message: str, code: str | None = None):
+    The message is the checks' technical text, for the log; what the user
+    reads comes from `dead_end_copy` of each check.
+    """
+
+    def __init__(self, message: str, checks: Sequence[CheckResult] = ()):
         super().__init__(message)
-        self.code = code
+        self.checks = tuple(checks)
+        self.code = next((c.code for c in self.checks if c.code), None)
+
+
+@dataclass(frozen=True)
+class DeadEndCopy:
+    title: str
+    text: str
+    help_url: str = ""
+
+
+VIRTUALIZATION_HELP_URL = "https://eggie.io/docs/enable-virtualization"
+
+_DEAD_ENDS = {
+    "cpu_virtualization_off": DeadEndCopy(
+        "Your computer has virtualization turned off",
+        "Eggie needs it to run its Linux kitchen. It's a one-time switch in your "
+        "computer's startup settings, and takes about 5 minutes.",
+        VIRTUALIZATION_HELP_URL),
+    "windows_build_too_old": DeadEndCopy(
+        "Windows needs an update first",
+        "Eggie needs Windows 10 22H2 or newer. Open Settings → Windows Update, "
+        "install what it offers, restart, then press Check again."),
+    "low_disk_space": DeadEndCopy(
+        "Not enough free disk space",
+        "Eggie needs at least 10 GB free. Delete or move some files, then press "
+        "Check again."),
+    "macos_too_old": DeadEndCopy(
+        "This Mac's macOS is too old",
+        "Eggie needs macOS 13 or newer. Open System Settings → General → "
+        "Software Update."),
+}
+
+
+def dead_end_copy(check: CheckResult) -> DeadEndCopy:
+    known = _DEAD_ENDS.get(check.code or "")
+    if known is not None:
+        return known
+    return DeadEndCopy("This computer needs a change before setup can continue",
+                       check.fix or check.label)
+
+
+def help_url(code: object) -> str:
+    known = _DEAD_ENDS.get(code) if isinstance(code, str) else None
+    return known.help_url if known is not None else ""
 
 
 def preflight_step(provider) -> None:
@@ -175,13 +297,12 @@ def preflight_step(provider) -> None:
     dead = diagnosis.dead_ends
     if dead:
         raise DeadEnd("\n".join(
-            f"{c.label}: {c.fix}" if c.fix else c.label for c in dead),
-            next((c.code for c in dead if c.code), None))
+            f"{c.label}: {c.fix}" if c.fix else c.label for c in dead), dead)
 
 
-def remediate_step(provider) -> None:
+def remediate_step(provider, say: Callable[[str], None]) -> None:
     for check in provider.preflight().fixable:
-        provider.apply_remedy(check.remedy)
+        provider.apply_remedy(check.remedy, say)
 
 
 def reboot_gate_step(provider) -> None:
@@ -412,8 +533,8 @@ def finish_step(location, terminal: str) -> str:
 
 _ACTIONS = {
     "preflight": "This computer could not be checked. Restart it and run setup again.",
-    "remediate": "Windows features could not be turned on. Run setup again and "
-                 "choose Yes when Windows asks for permission.",
+    "remediate": "Windows features could not be turned on. Restart the computer "
+                 "and run setup again.",
     "reboot_gate": "Restart the computer and run setup again.",
     "fetch_image": "The Linux image could not be downloaded — the internet "
                    "connection was unavailable. Run setup again and the download "
@@ -445,9 +566,19 @@ _ACTIONS = {
               "second time, open the log, use Copy log and send us the text.",
 }
 
+# Wins over the step's action: one step can fail for causes that need
+# different moves, and `elevation_declined` comes from more than one step.
+_CODE_ACTIONS = {
+    "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
+                         "usually fixes itself: wait a minute and try again. If it "
+                         "keeps failing, restart your computer and try once more.",
+    "elevation_declined": "Windows asked for permission and it wasn't given. Try "
+                          "again and choose Yes when Windows asks.",
+}
+
 
 def default_steps(provider, *, cache_dir, template_dir: Path, domain,
-                  exe_path: str) -> list[Step]:
+                  exe_path: str, reopen_after_dead_end: bool = True) -> list[Step]:
     from .download import fetch
 
     # None when the VM platform fetches its own guest image -- Lima names it in
@@ -471,11 +602,23 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
         reboot_gate_step(provider)
 
     def step(name: str, run, *, always_run: bool = False, label: str = "",
-             progress: bool = False) -> Step:
+             progress: bool = False, says: bool = False) -> Step:
         return Step(name, run, always_run=always_run, action=_ACTIONS.get(name, ""),
-                    label=label, progress=progress)
+                    label=label, progress=progress, says=says)
 
-    steps = [step("preflight", lambda: preflight_step(provider))]
+    def preflight():
+        try:
+            preflight_step(provider)
+        except DeadEnd as e:
+            # The fix is a trip into the firmware settings, so the user comes
+            # back through a restart. Once only: a reopened launch that still
+            # dead-ends would otherwise reopen setup at every sign-in.
+            if reopen_after_dead_end and any(
+                    c.code == "cpu_virtualization_off" for c in e.checks):
+                provider.register_resume(exe_path)
+            raise
+
+    steps = [step("preflight", preflight)]
     # What the VM platform itself needs, which on macOS is Lima. None on
     # Windows, where wsl.exe is part of the OS -- the same shape as image():
     # the step is absent rather than present and skipped.
@@ -488,7 +631,7 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
     # wait for, and a step list that showed both would be describing Windows.
     if provider.remediable:
         steps += [
-            step("remediate", lambda: remediate_step(provider)),
+            step("remediate", lambda say: remediate_step(provider, say), says=True),
             step("reboot_gate", gate),
         ]
     # Only the steps above may be remembered across runs: they are facts about

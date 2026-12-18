@@ -51,7 +51,7 @@ def test_compose_up_runs_against_the_directory_it_is_given(tmp_path):
                 assert str(tmp_path) in word, word
 
 
-def test_compose_up_carries_the_guest_error_when_the_stack_fails():
+def test_compose_up_carries_the_guest_error_when_the_stack_fails(tmp_path):
     # A bare status like "failed_to_start" is unactionable: the reason lives in
     # compose's own stderr, which used to be discarded.
     from eggie_api.infra.runner import Completed
@@ -65,12 +65,12 @@ def test_compose_up_carries_the_guest_error_when_the_stack_fails():
             return Completed(0, "[]", "")
 
     proj = Project(id="myproj", webs=[WebSpec("web", 80)])
-    status, detail = compose_up(FailingProvider(), proj, DIR, "d.io")
+    status, detail = compose_up(FailingProvider(), proj, tmp_path, "d.io")
     assert status == FAILED_TO_START
     assert "network edge" in detail
 
 
-def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack():
+def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack(tmp_path):
     # exec() never raises, so an unchecked overlay write turns into a project
     # that comes up with no Traefik labels: no route, and nothing anywhere
     # saying why. The write has to be the thing that fails, loudly.
@@ -86,7 +86,7 @@ def test_compose_up_reports_a_failed_overlay_write_instead_of_starting_the_stack
 
     p = OverlayFails()
     proj = Project(id="myproj", webs=[WebSpec("web", 80)])
-    status, detail = compose_up(p, proj, DIR, "d.io")
+    status, detail = compose_up(p, proj, tmp_path, "d.io")
 
     assert status == FAILED_TO_START
     assert "Permission denied" in detail
@@ -193,3 +193,71 @@ def test_the_overlay_written_names_the_secrets_but_holds_no_value(tmp_path):
     text = base64.b64decode(encoded).decode()
     assert "sekrit" not in text
     assert yaml.safe_load(text)["services"]["db"] == {"environment": ["TOKEN"]}
+
+
+class BashProvider(FakeProvider):
+    """Runs the overlay write for real; everything else is faked."""
+
+    def exec(self, argv, *, root=False, env=None):
+        if argv[0] == "bash":
+            import subprocess
+            r = subprocess.run(argv, capture_output=True, text=True)
+            self.execs.append(argv)
+            return Completed(r.returncode, r.stdout, r.stderr)
+        return super().exec(argv, root=root, env=env)
+
+
+def test_a_read_only_overlay_is_replaced(tmp_path):
+    (tmp_path / ".eggie").mkdir()
+    overlay = tmp_path / ".eggie" / "overlay.yml"
+    overlay.write_text("old")
+    overlay.chmod(0o444)
+    proj = Project(id="myproj", webs=[WebSpec("web", 80)])
+
+    status, detail = compose_up(BashProvider(), proj, tmp_path, "d.io")
+
+    assert status == STARTED_OK, detail
+    assert "traefik" in overlay.read_text()
+
+
+def test_a_symlinked_eggie_folder_is_refused(tmp_path):
+    elsewhere = tmp_path / "edge"
+    elsewhere.mkdir()
+    project = tmp_path / "blog"
+    project.mkdir()
+    (project / ".eggie").symlink_to(elsewhere)
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+    p = BashProvider()
+
+    status, detail = compose_up(p, proj, project, "d.io")
+
+    assert status != STARTED_OK
+    assert "symbolic link" in detail
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_a_first_start_on_a_folder_the_api_cannot_enter_repairs_it(tmp_path):
+    project = tmp_path / "blog"
+    project.mkdir(mode=0o600)
+
+    class RepairingProvider(BashProvider):
+        def exec(self, argv, *, root=False, env=None):
+            if argv[:2] == ["/usr/bin/docker", "run"]:
+                project.chmod(0o2775)
+            return super().exec(argv, root=root, env=env)
+
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+    status, detail = compose_up(RepairingProvider(), proj, project, "d.io")
+    assert status == STARTED_OK, detail
+
+
+def test_a_written_overlay_needs_no_repair_on_the_next_start(tmp_path):
+    from eggie_api.infra import permissions
+    project = tmp_path / "blog"
+    project.mkdir()
+    project.chmod(0o2775)
+    proj = Project(id="blog", webs=[WebSpec("web", 80)])
+
+    compose_up(BashProvider(), proj, project, "d.io")
+
+    assert permissions.needs_repair(project, [".", ".eggie"], tmp_path.stat().st_gid) == []

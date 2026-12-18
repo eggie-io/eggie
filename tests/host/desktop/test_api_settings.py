@@ -22,6 +22,8 @@ class FakeDesktop:
 
 
 class FakeProvider:
+    def take_setup_telemetry(self): return {}
+
     def __init__(self, running=True, stop_error=None):
         self.stops = 0
         self._running, self._stop_error = running, stop_error

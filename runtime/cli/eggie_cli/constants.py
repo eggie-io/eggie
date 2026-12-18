@@ -14,8 +14,6 @@ API_UNCONFIGURED = "api_unconfigured"
 # Compose accepts these too; Eggie does not, so a project written under one of
 # them must be named, not reported as if it had no compose file at all.
 ALT_COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml")
-# The API container's only credential shared with this VM.
-DOCKER_GROUP = "docker"
 # Reserved for the setup smoke test; install.verify_step deletes the project
 # through the API but leaves its folder behind, so this keeps it out of the
 # "Not set up yet" list on every fresh VM.

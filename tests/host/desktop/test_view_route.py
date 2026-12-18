@@ -11,10 +11,10 @@ from host.desktop.view import route_for
 
 
 def test_provider_that_could_not_be_asked_is_not_not_installed():
-    # `provider.exists()` threw -- no limactl on PATH. vm_exists is False, the
-    # same shape as "no VM yet", but telling this user to press "Set up the
-    # kitchen" sends them at a setup that cannot run.
-    assert route_for(Readiness(problem="limactl not found")) == ("home", "wrong")
+    # `provider.exists()` threw. vm_exists is False, the same shape as "no VM
+    # yet", but telling this user to press "Set up the kitchen" sends them at
+    # a setup that cannot run.
+    assert route_for(Readiness(problem="wsl.exe: access denied")) == ("home", "wrong")
 
 
 def test_no_vm_is_not_installed():

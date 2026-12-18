@@ -20,7 +20,8 @@ class StubProvider:
         self.resumed_with = None
 
     def preflight(self): return self._diagnosis
-    def apply_remedy(self, remedy): pass
+    def apply_remedy(self, remedy, say): pass
+    def take_setup_telemetry(self): return {"wsl_update_attempts": 2}
     def reboot_required(self): return self._reboot
     def register_resume(self, exe): self.resumed_with = exe
     def exists(self): return True
@@ -53,14 +54,30 @@ class FailingDestroyProvider(StubProvider):
 
 
 def test_setup_reports_a_dead_end_in_plain_language(monkeypatch):
-    blocked = Diagnosis([CheckResult(
-        "CPU virtualization available", False,
-        fix="Restart into BIOS/UEFI setup and enable Intel VT-x or AMD-V")])
+    blocked = Diagnosis([
+        CheckResult("CPU virtualization available", False,
+                    fix="Restart into BIOS/UEFI setup and enable Intel VT-x or AMD-V",
+                    code="cpu_virtualization_off"),
+        CheckResult("At least 10 GB free disk space", False,
+                    fix="only 1.0 GB free", code="low_disk_space")])
     monkeypatch.setattr(cli, "_provider_factory", lambda: StubProvider(blocked))
     result = runner.invoke(cli.app, ["setup", "--headless"])
     assert result.exit_code == 1
-    assert "BIOS" in result.stdout
+    assert "Your computer has virtualization turned off" in result.stdout
+    assert "https://eggie.io/docs/enable-virtualization" in result.stdout
+    assert "Not enough free disk space" in result.stdout
+    assert "CPU virtualization available" not in result.stdout
     assert "Traceback" not in result.stdout, "non-technical users must not see a stack trace"
+
+
+def test_a_resumed_setup_that_dead_ends_does_not_reopen_itself(monkeypatch):
+    blocked = Diagnosis([CheckResult("CPU virtualization available", False, "x",
+                                     code="cpu_virtualization_off")])
+    provider = StubProvider(blocked)
+    monkeypatch.setattr(cli, "_provider_factory", lambda: provider)
+    result = runner.invoke(cli.app, ["setup", "--headless", "--resume"])
+    assert result.exit_code == 1
+    assert provider.resumed_with is None
 
 
 def test_setup_registers_resume_and_asks_for_a_restart(monkeypatch):
@@ -93,6 +110,120 @@ def test_headless_setup_ends_by_naming_the_next_command(provisionable):
     assert result.exit_code == 0
     assert "eggie up" in result.stdout, \
         "a user who waited several minutes must be told what to type next"
+
+
+class VmApi:
+    """The VM's account endpoint: signed out, then whatever `after` says."""
+
+    def __init__(self, after):
+        self.after, self.asked = after, False
+
+    def account(self):
+        return self.after if self.asked else {"state": "signed_out"}
+
+    def account_sign_in(self):
+        self.asked = True
+        return {"state": "pending", "url": "https://app.test/approve"}
+
+
+def _signed_in_computer(provisionable, signed_in, vm):
+    from types import SimpleNamespace
+
+    opened = []
+    provisionable.setattr(cli, "_cloud_factory",
+                          lambda: (SimpleNamespace(signed_in=signed_in), None))
+    provisionable.setattr(cli, "_client_factory", lambda: vm)
+    provisionable.setattr(cli, "_open_url", opened.append)
+    provisionable.setattr(cli, "_sleep", lambda seconds: None)
+    return opened
+
+
+def test_headless_setup_signs_the_vm_in_with_one_approve_click(provisionable):
+    opened = _signed_in_computer(provisionable, True, VmApi({"state": "signed_in"}))
+    result = runner.invoke(cli.app, ["setup", "--headless"])
+    assert result.exit_code == 0
+    assert opened == ["https://app.test/approve"]
+    assert "https://app.test/approve" in result.stdout
+    assert "not signed in" not in result.stdout
+
+
+def test_a_vm_sign_in_that_is_refused_does_not_fail_setup(provisionable):
+    vm = VmApi({"state": "signed_out", "error": "access_denied"})
+    _signed_in_computer(provisionable, True, vm)
+    result = runner.invoke(cli.app, ["setup", "--headless"])
+    assert result.exit_code == 0
+    assert "The VM is not signed in to your Eggie account yet" in result.stdout
+    assert "eggie up" in result.stdout
+
+
+def test_headless_setup_on_a_signed_out_computer_opens_no_page(provisionable):
+    vm = VmApi({"state": "signed_in"})
+    opened = _signed_in_computer(provisionable, False, vm)
+    result = runner.invoke(cli.app, ["setup", "--headless"])
+    assert result.exit_code == 0
+    assert opened == [] and not vm.asked
+
+
+def test_headless_setup_stands_back_while_another_setup_runs(provisionable):
+    from host.core.install import setup_lock
+    from host.providers import default_install_dir
+
+    events = Events()
+    provisionable.setattr(cli, "_events_factory", lambda: events)
+    with setup_lock(default_install_dir().parent):
+        result = runner.invoke(cli.app, ["setup", "--headless"])
+    assert result.exit_code == 3
+    assert "Setup is already running" in result.stdout
+    assert "[running]" not in result.stdout
+    assert events.sent == []
+    assert runner.invoke(cli.app, ["setup", "--headless"]).exit_code == 0
+
+
+class Events:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, event, properties=None):
+        self.sent.append((event, properties or {}))
+
+    def flush(self, timeout=2.0):
+        pass
+
+
+def test_headless_setup_reports_its_start_and_its_end(provisionable):
+    import host.core.bootstrap as bootstrap_mod
+
+    events = Events()
+    provisionable.setattr(cli, "_events_factory", lambda: events)
+    runner.invoke(cli.app, ["setup", "--headless"])
+    assert [name for name, _ in events.sent] == ["env_setup_started", "env_setup_succeeded"]
+    assert events.sent[-1][1]["wsl_update_attempts"] == 2
+
+    def explode(provider, **kwargs):
+        raise RuntimeError("no network")
+
+    events.sent.clear()
+    provisionable.setattr(bootstrap_mod, "bootstrap", explode)
+    runner.invoke(cli.app, ["setup", "--headless"])
+    assert events.sent[-1][0] == "env_setup_step_failed"
+    assert events.sent[-1][1]["step"] == "bootstrap"
+
+
+def test_headless_setup_turns_on_open_at_login_once(provisionable):
+    import sys
+
+    turned_on = []
+
+    class Desktop:
+        def set_autostart(self, on, exe): turned_on.append((on, exe))
+
+    provisionable.setattr(sys, "frozen", True, raising=False)
+    provisionable.setattr(cli, "_desktop_factory", Desktop)
+    provisionable.setattr(cli, "_events_factory", Events)
+    runner.invoke(cli.app, ["setup", "--headless"])
+    # A second setup must not undo the person turning it off in Settings.
+    runner.invoke(cli.app, ["setup", "--headless"])
+    assert turned_on == [(True, sys.executable)]
 
 
 def test_resume_explains_why_setup_started_by_itself(provisionable):

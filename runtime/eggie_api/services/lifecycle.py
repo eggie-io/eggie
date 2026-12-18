@@ -79,6 +79,9 @@ class LifecycleService:
                 except OSError as e:
                     raise JobFailed(f"could not write the project's file secrets: {e}")
                 if stop_first:
+                    problem = docker.ensure_writable(self._runner, directory, (".", ".eggie"))
+                    if problem:
+                        raise JobFailed(problem)
                     write(f"compose down {project_id}\n")
                     down_result = docker.compose_down(
                         self._runner, directory, env=env)

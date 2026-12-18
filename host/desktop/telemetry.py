@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import getpass
 import logging
+import re
 import sys
 import threading
 from collections.abc import Callable, Mapping
@@ -19,6 +20,10 @@ from .settings import FIRST_LAUNCH_SENT, Settings
 log = logging.getLogger(__name__)
 
 LOGIN_SIGNAL_WAIT = 10.0
+
+# pywebview answers a JS call by calling its id in the page; a page loaded
+# meanwhile holds no such id, so the answer is lost along with its asker.
+_LOST_REPLY = re.compile(r"_returnValuesCallbacks(?:\.|\[[\"'])(\w+)")
 
 
 def who() -> dict[str, str]:
@@ -82,6 +87,14 @@ def app_error(sender: EventSender, code: str, exc: BaseException | None, *,
     sender.send("app_error", {"error_code": code, "message": message})
 
 
+def _lost_reply(exc: BaseException | None) -> str | None:
+    """The bridge function whose reply found no caller, if that is what exc is."""
+    if type(exc).__name__ != "JavascriptException":
+        return None
+    found = _LOST_REPLY.search(str(exc))
+    return found.group(1) if found else None
+
+
 def install_hooks(sender: EventSender, *, home: str, user: str) -> None:
     previous_sys = sys.excepthook
     previous_thread = threading.excepthook
@@ -101,8 +114,16 @@ def install_hooks(sender: EventSender, *, home: str, user: str) -> None:
         previous_sys(exc_type, exc, tb)
 
     def thread_hook(args):
-        report(args.exc_value)
-        previous_thread(args)
+        lost = _lost_reply(args.exc_value)
+        if lost is None:
+            report(args.exc_value)
+            previous_thread(args)
+            return
+        log.info("a reply to %s was lost to a page load", lost)
+        try:
+            sender.send("app_error", {"error_code": "bridge_reply_lost", "message": lost})
+        except Exception:
+            log.debug("could not report a lost bridge reply", exc_info=True)
 
     sys.excepthook = sys_hook
     threading.excepthook = thread_hook

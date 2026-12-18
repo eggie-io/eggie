@@ -216,6 +216,7 @@
       <span class="kcard-pan" aria-hidden="true">
         <span class="pan pan-hot" data-when="running"><span class="pan-white"></span></span>
         <span class="pan pan-asleep" data-when="stopped"></span>
+        <span class="pan pan-asleep" data-when="setting_up"></span>
         <span class="pan pan-burnt" data-when="failed"><span class="pan-flag"><span class="ic ic-alert-triangle"></span></span></span>
       </span>
       <div class="kcard-text">
@@ -223,10 +224,12 @@
           <span class="kcard-title">This computer</span>
           <span class="badge badge-running" data-when="running"><span class="ic ic-check-circle" aria-hidden="true"></span>Running</span>
           <span class="badge badge-cold" data-when="stopped">Stopped</span>
+          <span class="badge badge-cold" data-when="setting_up">Setting up</span>
           <span class="badge badge-bad" data-when="failed"><span class="ic ic-x-circle" aria-hidden="true"></span>Didn’t start</span>
         </div>
         <span class="kcard-line kcard-mono" data-when="running">Ubuntu 24.04</span>
         <span class="kcard-line" data-when="stopped">The pan is cold. Everything is saved and waiting.</span>
+        <span class="kcard-line" data-when="setting_up">Eggie is being set up on this computer. It takes 10 to 20 minutes.</span>
         <span class="kcard-line" data-when="failed">It stopped while warming up. Your projects are safe.</span>
       </div>
       <div class="kcard-actions">
@@ -485,6 +488,10 @@
       </div>
       <div class="ready-media" data-ready-media></div>
     </section>
+    <dialog class="viewer" data-viewer>
+      <div class="viewer-stage" data-viewer-stage></div>
+      <button class="viewer-close" data-action="close-viewer" aria-label="Close" title="Close"><span class="ic ic-x" aria-hidden="true"></span></button>
+    </dialog>
   </div>
 </template>
 
@@ -759,6 +766,35 @@
         <div class="row">
           <button class="btn-primary" data-retry data-action="start-install"><span class="ic ic-refresh" aria-hidden="true"></span>Try this step again</button>
           <button class="btn-secondary" data-action="start-over">Start over from scratch</button>
+        </div>
+        <details class="log" data-when="message"><summary>Show the log</summary>
+          <pre data-field="message"></pre>
+          <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="install:dead-end">
+  <section class="install install-failed">
+    <div class="brand-panel brand-burnt" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title" data-field="title"></h2>
+        <p class="lede" data-field="text"></p>
+        <ul class="dead-others" data-others hidden></ul>
+        <div class="row">
+          <button class="btn-primary" data-when="help" data-action="open-help"><span class="ic ic-external" aria-hidden="true"></span>Show me how</button>
+          <button class="btn-secondary" data-action="start-install"><span class="ic ic-refresh" aria-hidden="true"></span>Check again</button>
+          <button class="btn-ghost" data-action="go-home">Not now</button>
         </div>
         <details class="log" data-when="message"><summary>Show the log</summary>
           <pre data-field="message"></pre>

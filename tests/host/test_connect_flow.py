@@ -384,7 +384,7 @@ def test_signed_out_says_so_and_this_computer_still_connects(tmp_path):
     lines = w.connector().connect({"codex"}, None, local=True)
 
     assert (lines[0].target, lines[0].ok) == ("Kitchens", False)
-    assert lines[0].text == "Open the Eggie app and sign in first."
+    assert lines[0].text == "Not signed in to Eggie. Run: eggie login"
     assert w.provider.connected == ["codex"]
 
 

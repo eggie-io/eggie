@@ -14,7 +14,7 @@ from ..config import ApiConfig
 from ..domain.project import FAILED_TO_START, _slug
 from ..errors import Conflict, EggieError, Invalid, NotFound
 from ..infra import docker, files, secret_files
-from ..infra.github import origin_repo
+from ..infra.github import origin_url, repo_from_url, uploaded
 from ..infra.health import answers
 from ..infra.reconcile import discover, examine
 from ..infra.repos.projects import ProjectRepo
@@ -92,6 +92,8 @@ class ProjectService:
                 self._projects.mark_ran_ok(row["id"], now)
                 row = {**row, "ran_ok_at": row["ran_ok_at"] or now}
                 problem = None
+        url = origin_url(folder)
+        repo = repo_from_url(url) if url else None
         active = self._jobs.active_for(row["id"])
         try:
             public_status = self._public.status(row["id"])
@@ -109,7 +111,8 @@ class ProjectService:
                 "push": self._push_summary(row["id"]),
                 "origin": row["origin"],
                 "ran_ok": row["ran_ok_at"] is not None,
-                "repo": origin_repo(folder) if row["origin"] == "github" else None,
+                "repo": repo if repo and uploaded(folder) else None,
+                "remote_elsewhere": url is not None and repo is None,
                 "first_run": row.get("last_started_at") is None,
                 "restart_needed": self._secrets.restart_needed(row),
                 "secrets_requested": self._secrets.requested_count(row["id"]),

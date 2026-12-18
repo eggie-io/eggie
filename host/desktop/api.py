@@ -81,12 +81,15 @@ class DesktopApi:
         self.linked = ""
         self._signup_shown = False
         self._sign_in_url = ""
+        self._sign_in_method = ""
         self._vm_sign_in_url = ""
         # What 1d last offered, so start_checkout accepts only those picks.
         self._picks: dict[str, set[str]] = {}
         self._checkout: dict | None = None
         self._poller: threading.Thread | None = None
         self._sign_in_lock = threading.Lock()
+        self._poll_lock = threading.Lock()
+        self._own_setup = False
         self._declared = False
         self._app_update_fn = app_update_fn or self._default_app_update
         self._quit_app = quit_app or self._default_quit
@@ -151,6 +154,12 @@ class DesktopApi:
         import webview
         webview.windows[0].destroy()
 
+    def _setup_elsewhere(self) -> bool:
+        """`eggie setup --headless` is setting this computer up, not this window."""
+        from host.core.install import setup_running
+
+        return not self._own_setup and setup_running(self._install_dir_factory().parent)
+
     # --- what to draw -------------------------------------------------
 
     def home(self) -> dict:
@@ -174,7 +183,8 @@ class DesktopApi:
         resumed = getattr(self, "resumed", False)
         self.resumed = False
         signed_in = self._account is None or self._account.signed_in
-        screen = screen_for(signed_in=signed_in,
+        setting_up = self._setup_elsewhere()
+        screen = screen_for(signed_in=signed_in, setting_up=setting_up,
                             pending_sign_in=bool(self._account and self._account.pending),
                             kitchens=[] if self._account is None else self._kitchens,
                             kitchens_error=self._kitchens_error,
@@ -183,8 +193,10 @@ class DesktopApi:
                             just_signed_in=self._just_signed_in,
                             update_tried=self._runtime_update_tried,
                             linked=self.linked)
-        local = local_card(route, state)
-        repair = local_repair(route, self._runtime_update_error, readiness.problem)
+        # Half-way through that setup the VM looks broken; its buttons would stop it.
+        local = "setting_up" if setting_up else local_card(route, state)
+        repair = None if setting_up else local_repair(
+            route, self._runtime_update_error, readiness.problem)
         if signed_in and screen.action != "load_kitchens":
             # Held until the kitchen list is in, or the first load would eat it.
             self._just_signed_in = False
@@ -412,6 +424,18 @@ class DesktopApi:
             self._signup_shown = True
             self._events.send("signup_screen_shown")
 
+    def signed_in(self) -> bool:
+        """`eggie login` signs in on the same file; the account screens watch for it."""
+        if self._account is None:
+            return False
+        # Never between the poller's file write and its flags, or Home draws without them.
+        with self._poll_lock:
+            found = self._account.signed_in
+            if found:
+                # The window's own code would keep polling and could sign in a second device.
+                self._account.drop_pending()
+        return found
+
     def start_sign_in(self, mode: str) -> dict:
         if self._account is None or mode not in ("create", "existing"):
             return {"ok": False, "message": "Can't sign in from here."}
@@ -435,10 +459,11 @@ class DesktopApi:
         else:
             url = sign_in.url
         self._sign_in_url = url
+        # A reload re-asks with "existing" for the same code; the button that minted it wins.
+        # The service's events name the new-account method "new".
         if fresh:
-            # The service's event names the new-account method "new".
-            self._events.send("signup_started",
-                              {"method": "new" if mode == "create" else "existing"})
+            self._sign_in_method = "new" if mode == "create" else "existing"
+            self._events.send("signup_started", {"method": self._sign_in_method})
         return {"ok": True, "url": url, "user_code": sign_in.user_code,
                 "expires_in": max(0, int(sign_in.expires_at - time.time()))}
 
@@ -450,18 +475,24 @@ class DesktopApi:
                     self._poller = None
                     return
             self._sleep(sign_in.interval)
-            try:
-                outcome = self._account.poll_once()
-            except Exception:
-                # A transient failure must not leave the account screen waiting forever.
-                log.warning("sign-in poll failed", exc_info=True)
-                continue
-            if outcome == "pending":
-                continue
-            if outcome == "signed_in":
-                self._kitchens, self._kitchens_error = None, ""
-                self._just_signed_in = True
+            with self._poll_lock:
+                try:
+                    outcome = self._account.poll_once()
+                except Exception:
+                    # A transient failure must not leave the account screen waiting forever.
+                    log.warning("sign-in poll failed", exc_info=True)
+                    continue
+                if outcome == "pending":
+                    continue
+                if outcome == "signed_in":
+                    self._kitchens, self._kitchens_error = None, ""
+                    self._just_signed_in = True
+                    self._events.send("signup_completed", {"method": self._sign_in_method})
             self._push({"kind": "account", "type": outcome})
+
+    def place_chosen(self, place: str) -> None:
+        if place in ("cloud", "computer"):
+            self._events.send("place_chosen", {"place": place})
 
     def open_sign_in_page(self) -> dict:
         if not self._sign_in_url:
@@ -634,14 +665,30 @@ class DesktopApi:
             return False
 
     def start_install(self) -> dict:
-        from host.core.install import DeadEnd, InstallError, RebootRequired, run_install
+        from host.core.install import (DeadEnd, InstallError, Progress, RebootRequired,
+                                       SetupRunning, run_install, setup_lock)
 
         # A fresh list per run: the steps close over provider state
         # (provider.rootfs is assigned while the list is built), so re-running
         # a list built for an earlier run installs against stale bindings.
+        if self._setup_elsewhere():
+            return {"busy": True}
         steps = self._steps_factory()
 
         def work(emit):
+            try:
+                with setup_lock(self._install_dir_factory().parent):
+                    self._own_setup = True
+                    try:
+                        return install(emit)
+                    finally:
+                        self._own_setup = False
+            except SetupRunning as e:
+                # `eggie setup --headless` started between the look above and here.
+                emit(progress_event(Progress(steps[0].name, "failed", str(e))))
+                return terminal_event(InstallError(steps[0].name, str(e)))
+
+        def install(emit):
             def report(progress):
                 if progress.status == "done" and progress.step == "connect":
                     self._sign_in_vm_during_install(emit, progress)
@@ -653,15 +700,17 @@ class DesktopApi:
             try:
                 run_install(steps, self._state, report)
             except Exception as e:
+                learned = self._provider.take_setup_telemetry()
                 if isinstance(e, (InstallError, DeadEnd)):
                     step = e.step if isinstance(e, InstallError) else "preflight"
                     self._events.send("env_setup_step_failed",
-                                      {"step": step, "error_code": error_code(e)})
+                                      {"step": step, "error_code": error_code(e), **learned})
                 elif not isinstance(e, RebootRequired):
                     self._report_crash("install", e)
                 return terminal_event(e)
             self._events.send("env_setup_succeeded",
-                              {"duration_sec": int(self._clock() - started)})
+                              {"duration_sec": int(self._clock() - started),
+                               **self._provider.take_setup_telemetry()})
             try:
                 turn_on_autostart_once(
                     self._settings, available=self._autostart_exe is not None,
@@ -677,7 +726,6 @@ class DesktopApi:
     def _sign_in_vm_during_install(self, emit, done) -> None:
         from host.core.install import Progress
 
-        # The CLI's headless install has no browser, so only the app asks.
         def waiting():
             emit({**progress_event(Progress("connect", "running", "Press Approve in your browser")),
                   "reopen": bool(self._vm_sign_in_url)})
@@ -696,6 +744,15 @@ class DesktopApi:
             log.warning("the VM's own sign-in failed: %r", e)
         self._vm_sign_in_url = ""
         emit(progress_event(done))
+
+    def open_help(self, code: str) -> dict:
+        from host.core.install import help_url
+
+        url = help_url(code)
+        if not url:
+            return {"ok": False}
+        self._open_url(url)
+        return {"ok": True}
 
     def open_vm_sign_in_page(self) -> dict:
         if not self._vm_sign_in_url:
@@ -879,7 +936,8 @@ class DesktopApi:
         return {"ok": True, "error": ""}
 
     def quit(self, force: bool) -> dict:
-        if self.jobs.running() and not force and not self._quitting:
+        if ((self.jobs.running() or self._setup_elsewhere())
+                and not force and not self._quitting):
             return {"confirm": True}
         if not self._quitting:
             self._quitting = True

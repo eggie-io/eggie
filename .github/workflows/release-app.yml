@@ -83,6 +83,9 @@ jobs:
 
   build-windows:
     needs: check
+    # Same environment as macOS: the Certum secrets live there, so only a run
+    # a required reviewer approves, on main, can sign.
+    environment: release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -95,8 +98,30 @@ jobs:
           .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           choco install innosetup -y --no-progress
-      - name: Build the installer
+
+      # The key stays in Certum's cloud. SimplySign Desktop signs in with the
+      # account and a one-time code and puts the certificate in CurrentUser\My
+      # for signtool; it sets EGGIE_SIGN_THUMBPRINT, which turns signing on in
+      # build.ps1. No secrets fails here: a release never ships unsigned.
+      - name: Sign in to SimplySign
+        env:
+          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CERTUM_OTPAUTH: ${{ secrets.CERTUM_OTPAUTH }}
+          WINDOWS_CERT_THUMBPRINT: ${{ vars.WINDOWS_CERT_THUMBPRINT }}
+        run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\simplysign.ps1 connect
+
+      - name: Build and sign the installer
         run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\build.ps1
+
+      - name: Verify the signatures
+        run: >-
+          powershell -ExecutionPolicy Bypass -File .\packaging\windows\verify-signatures.ps1
+          dist\EggieSetup-$env:VERSION.exe dist\Eggie\eggie.exe dist\Eggie\eggie-app.exe
+
+      - name: Sign out of SimplySign
+        if: always()
+        run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\simplysign.ps1 disconnect
+
       - uses: actions/upload-artifact@v7
         with:
           name: app-windows

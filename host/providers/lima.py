@@ -196,7 +196,9 @@ class LimaProvider:
                  claude_dir: Path | None = None, applications: Path | None = None):
         self.name = name
         self.config = Path(config) if config else None
-        self.limactl = limactl
+        # A path, or a callable asked at every use: Lima is often installed
+        # after the app built this provider, by setup here or in a terminal.
+        self._limactl = limactl
         self._run = runner
         self.lima_home = Path(lima_home) if lima_home else Path.home() / ".lima"
         self.data_root = Path(data_root) if data_root else default_data_root()
@@ -225,8 +227,20 @@ class LimaProvider:
                          (p.stdout or b"").decode("utf-8", "replace").strip("\n"),
                          (p.stderr or b"").decode("utf-8", "replace").strip("\n"))
 
+    @property
+    def limactl(self) -> str:
+        return self._limactl() if callable(self._limactl) else self._limactl
+
     def _cmd(self, args: list[str]) -> Completed:
         return self._spawn([self.limactl, *args])
+
+    def _list(self, args: list[str]) -> Completed | None:
+        # None on a Mac with no Lima yet. Setup installs it, so that is a Mac
+        # with no VM, not one whose VM is broken.
+        try:
+            return self._cmd(["list", *args])
+        except FileNotFoundError:
+            return None
 
     @staticmethod
     def _require(result: Completed, what: str, code: str) -> Completed:
@@ -301,12 +315,13 @@ class LimaProvider:
             code=None if ok else "macos_too_old")
 
     def exists(self) -> bool:
-        out = self._cmd(["list", "--quiet"]).stdout
-        return self.name in [line.strip() for line in out.splitlines()]
+        out = self._list(["--quiet"])
+        return out is not None and self.name in [
+            line.strip() for line in out.stdout.splitlines()]
 
     def running(self) -> bool:
-        out = self._cmd(["list", "--format", "{{.Status}}", self.name])
-        return out.ok and out.stdout.strip() == "Running"
+        out = self._list(["--format", "{{.Status}}", self.name])
+        return out is not None and out.ok and out.stdout.strip() == "Running"
 
     def create(self) -> None:
         if self.config is None:
@@ -556,20 +571,19 @@ class LimaProvider:
 
     def runtime(self) -> Runtime | None:
         def install(emit) -> None:
-            # Rebind: on a clean Mac find_limactl() ran before this download
-            # existed and answered the bare name, which is on no PATH an app
-            # launched from Finder is given. Without this the very next step
-            # shells out to a limactl that is not there, and the failure
-            # arrives attributed to create_vm instead of here.
-            self.limactl = str(lima_install.install(self.data_root, on_progress=emit))
+            # Returns nothing: a step's result is shown as its message.
+            lima_install.install(self.data_root, on_progress=emit)
 
         return Runtime(f"Installing Lima {lima_install.LIMA_VERSION}", install)
 
-    def apply_remedy(self, remedy: str) -> None:
+    def apply_remedy(self, remedy: str, say) -> None:
         raise ValueError(f"unknown remedy: {remedy}")
 
     def reboot_required(self) -> bool:
         return False   # no OS features to enable; Lima needs no restart
+
+    def take_setup_telemetry(self) -> dict[str, int]:
+        return {}
 
     def reboot(self) -> None:
         """Restart macOS now.
@@ -584,7 +598,7 @@ class LimaProvider:
     # Nothing on macOS to turn on: the Virtualization framework is part of the
     # OS, so setup has no remediation step and no restart to gate on. Both
     # steps are dropped from the list rather than shown and skipped -- a Mac
-    # user watching "Turning on Windows features" learns the wrong thing about
+    # user watching "Setting up Windows' Linux support" learns the wrong thing about
     # what this program is doing.
     remediable = False
 

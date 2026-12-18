@@ -90,3 +90,28 @@ export function useCloneRepo() {
     onError: () => void client.invalidateQueries({ queryKey: GITHUB }),
   });
 }
+
+// `existing`: origin already points at this GitHub repository; the upload goes there.
+export type RepoName = { suggested_name: string; existing: string | null };
+
+export function useGitHubName(projectId: string, name: string | null, enabled: boolean) {
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  return useQuery({
+    queryKey: [...GITHUB, "name", projectId, name],
+    enabled,
+    queryFn: () => api.get<RepoName>(`/api/projects/${encodeURIComponent(projectId)}/github${query}`),
+    staleTime: 0,
+  });
+}
+
+export function usePutOnGitHub(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      api.post<{ job_id: string }>(`/api/projects/${encodeURIComponent(projectId)}/github`, { name }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["projects"] });
+      void client.invalidateQueries({ queryKey: GITHUB, exact: true });
+    },
+  });
+}

@@ -18,20 +18,40 @@ function agentGuides(): Plugin {
     configureServer(server) {
       server.middlewares.use("/agent-guides", (req, res) => {
         let file = "";
-        let isFile = false;
+        let size = -1;
         try {
           file = normalize(join(AGENTS, decodeURIComponent((req.url ?? "/").split("?")[0])));
-          isFile = file.startsWith(AGENTS + sep) && statSync(file).isFile();
+          const stat = statSync(file);
+          if (file.startsWith(AGENTS + sep) && stat.isFile()) size = stat.size;
         } catch {
-          isFile = false;
+          size = -1;
         }
-        if (!isFile) {
+        if (size < 0) {
           res.statusCode = 404;
           res.end();
           return;
         }
         res.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
-        createReadStream(file).pipe(res);
+        // A video seeks only when the server answers byte ranges, as nginx does in the image.
+        res.setHeader("Accept-Ranges", "bytes");
+        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+        const start = range ? Number(range[1]) : 0;
+        const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+        if (start > end) {
+          // An empty file, or a range that starts past the end: nothing to stream.
+          if (range) {
+            res.statusCode = 416;
+            res.setHeader("Content-Range", `bytes */${size}`);
+          }
+          res.end();
+          return;
+        }
+        if (range) {
+          res.statusCode = 206;
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+        }
+        res.setHeader("Content-Length", end - start + 1);
+        createReadStream(file, { start, end }).pipe(res);
       });
     },
   };

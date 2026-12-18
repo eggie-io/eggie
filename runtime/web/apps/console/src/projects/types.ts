@@ -11,7 +11,7 @@ export interface WebEntry {
   primary: boolean;
 }
 
-export type JobKind = "up" | "restart" | "down" | "clone" | "push" | "import";
+export type JobKind = "up" | "restart" | "down" | "clone" | "push" | "import" | "github";
 
 export interface ActiveJob {
   id: string;
@@ -56,6 +56,7 @@ export interface Project {
   origin: "new" | "github" | "folder";
   ran_ok: boolean;
   repo: string | null;
+  remote_elsewhere: boolean;
   web: WebEntry[];
   first_run: boolean;
   job: ActiveJob | null;

@@ -39,7 +39,7 @@ def run_value(exe_path: str) -> str:
     return f'"{exe_path}" setup --background'
 
 
-def _gui_exe(exe_path: str) -> str:
+def gui_exe(exe_path: str) -> str:
     # eggie.exe is the console build; at login it would flash a window.
     path = Path(exe_path)
     if path.name.lower() == "eggie.exe":
@@ -115,7 +115,7 @@ class WindowsDesktop:
         single_instance hands it over."""
 
     def autostart_enabled(self, exe_path: str) -> bool:
-        if self._read_registry(RUN_KEY, AUTOSTART_VALUE_NAME) != run_value(_gui_exe(exe_path)):
+        if self._read_registry(RUN_KEY, AUTOSTART_VALUE_NAME) != run_value(gui_exe(exe_path)):
             return False
         approved = self._read_registry_binary(STARTUP_APPROVED_KEY, AUTOSTART_VALUE_NAME)
         return not (approved and approved[0] == _STARTUP_DISABLED)
@@ -123,7 +123,7 @@ class WindowsDesktop:
     def set_autostart(self, on: bool, exe_path: str) -> None:
         if on:
             self._write_registry(RUN_KEY, AUTOSTART_VALUE_NAME,
-                                 run_value(_gui_exe(exe_path)))
+                                 run_value(gui_exe(exe_path)))
             self._delete_registry(STARTUP_APPROVED_KEY, AUTOSTART_VALUE_NAME)
         else:
             self._delete_registry(RUN_KEY, AUTOSTART_VALUE_NAME)

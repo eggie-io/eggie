@@ -48,7 +48,7 @@ def newest_owned(kitchens: list[dict] | None) -> dict | None:
 def screen_for(*, signed_in: bool, pending_sign_in: bool, kitchens: list[dict] | None,
                kitchens_error: str, vm_exists: bool, route: str, state: str,
                resumed: bool, just_signed_in: bool, update_tried: bool,
-               linked: str = "") -> Screen:
+               linked: str = "", setting_up: bool = False) -> Screen:
     """Ordered: the earlier rule wins.
 
     A resumed launch still has the nothing-recorded shape and must continue
@@ -61,7 +61,8 @@ def screen_for(*, signed_in: bool, pending_sign_in: bool, kitchens: list[dict] |
         return Screen("account:waiting" if pending_sign_in else "account")
     if kitchens is None and not kitchens_error:
         return Screen("home", action="load_kitchens")
-    if not kitchens and not vm_exists and not kitchens_error:
+    # `setting_up`: `eggie setup --headless` is at work, so Home shows it instead.
+    if not kitchens and not vm_exists and not kitchens_error and not setting_up:
         return Screen("where")
     # `linked`: an eggie:// link's kitchen, which any web page can name.
     if linked and ((linked == "local" and vm_exists) or any(
@@ -71,7 +72,7 @@ def screen_for(*, signed_in: bool, pending_sign_in: bool, kitchens: list[dict] |
         newest = newest_owned(kitchens)
         if newest:
             return Screen("connect", message=newest["id"])
-    if route == "update_runtime" and not update_tried:
+    if route == "update_runtime" and not update_tried and not setting_up:
         return Screen("runtime-update:running", action="start_runtime_update")
     # A broken local VM is a failed card on Home (local_repair): its own screen
     # would hide every cloud kitchen.
@@ -255,7 +256,8 @@ def home_view(kitchens: list[dict] | None, kitchens_error: str, local: str,
         missing = "cloud"
     else:
         missing = ""
-    changing = any((k.get("status") or "") in _CHANGING for k in kitchens or [])
+    changing = local == "setting_up" or any(
+        (k.get("status") or "") in _CHANGING for k in kitchens or [])
     return {"cards": cards, "missing": missing, "show_doctor": vm_exists,
             "cloud_error": kitchens_error, "poll_seconds": 3 if changing else 30}
 
@@ -334,7 +336,7 @@ from host.core.install import Step
 # stale the first time the pinned version changes.
 STEP_LABELS = {
     "preflight": "Checking this computer",
-    "remediate": "Turning on Windows features",
+    "remediate": "Setting up Windows' Linux support",
     "reboot_gate": "Restart needed",
     "fetch_image": "Downloading Linux image",
     "create_vm": "Preparing the virtual machine",
@@ -362,7 +364,8 @@ def rows_for(steps: list[Step]) -> list[dict]:
             for s in steps]
 
 
-from host.core.install import DeadEnd, InstallError, Progress, RebootRequired
+from host.core.install import DeadEnd, InstallError, Progress, RebootRequired, dead_end_copy
+from host.core.provider import CheckResult
 
 
 def progress_event(progress: Progress) -> dict:
@@ -389,9 +392,13 @@ def terminal_event(exc: BaseException | None) -> dict:
     if isinstance(exc, RebootRequired):
         return {"type": "reboot"}
     if isinstance(exc, DeadEnd):
-        # No code can fix this one, so the failed screen's "Try this step
-        # again" is the wrong offer and the UI hides it for this type.
-        return {"type": "dead_end", "message": f"{exc}"}
+        # Its own screen: no code can fix it, so "Try this step again" and
+        # "Start over" would fail the same way; Check again is the offer.
+        copies = [dead_end_copy(c) for c in exc.checks]
+        first = copies[0] if copies else dead_end_copy(CheckResult(str(exc), False))
+        return {"type": "dead_end", "code": exc.code or "", "title": first.title,
+                "text": first.text, "help": bool(first.help_url),
+                "others": [c.title for c in copies[1:]], "message": f"{exc}"}
     if isinstance(exc, InstallError):
         return {"type": "failed", "message": exc.message, "action": exc.action}
     return {"type": "failed", "message": f"{exc}", "action": ""}

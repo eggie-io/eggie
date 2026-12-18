@@ -163,8 +163,16 @@ window.eggie.handlers.app_update = (event) => {
 // when a fresh install starts, never on a screen swap.
 let rowsByName = {};
 
+// Only the first-run choice counts; the same buttons on Home add the other place.
+function reportPlace(place) {
+  if (document.getElementById('screen').dataset.screen === 'where') api().place_chosen(place);
+}
+
 ACTIONS['start-install'] = async (node, data) => {
+  reportPlace('computer');
   const started = await api().start_install();
+  // `eggie setup --headless` is already at it: Home shows that.
+  if (started.busy) return refresh();
   rowsByName = {};
   show('install:running', Object.assign({ counter: '' }, data));
   const list = document.querySelector('[data-rows]');
@@ -189,6 +197,9 @@ ACTIONS['start-install'] = async (node, data) => {
   window.eggie.done = 0;
 };
 
+// The page names only the code; the app picks the URL.
+let deadEndCode = '';
+ACTIONS['open-help'] = () => api().open_help(deadEndCode);
 ACTIONS['reboot-now'] = () => api().reboot_now();
 ACTIONS['open-vm-sign-in-page'] = () => api().open_vm_sign_in_page();
 
@@ -246,10 +257,17 @@ window.eggie.handlers.install = (event) => {
   }
   if (event.type === 'done') return showPicker('local');
   if (event.type === 'reboot') return swap('install:reboot');
+  if (event.type === 'dead_end') {
+    deadEndCode = event.code;
+    swap('install:dead-end', event);
+    const others = document.querySelector('[data-others]');
+    event.others.forEach((title) => others.append(el('li', '', title)));
+    others.hidden = !event.others.length;
+    return;
+  }
   // A worker exception ('crashed', from jobs.py) is otherwise unhandled and
   // would leave the screen spinning forever with no way out but quitting.
-  // Unlike dead_end, a crash may well succeed on retry, so the button stays.
-  if (event.type === 'failed' || event.type === 'dead_end' || event.type === 'crashed') {
+  if (event.type === 'failed' || event.type === 'crashed') {
     swap('install:failed', { action: event.action || event.message, message: event.message });
     // The cause is at the end of the guest's output, after pages of pulls.
     const log = document.querySelector('.install-failed details.log');
@@ -257,10 +275,6 @@ window.eggie.handlers.install = (event) => {
       const pre = log.querySelector('pre');
       pre.scrollTop = pre.scrollHeight;
     });
-    // DeadEnd means no code can fix it; a retry button there loops forever.
-    if (event.type === 'dead_end') {
-      document.querySelector('[data-retry]')?.remove();
-    }
     return;
   }
 };
@@ -362,6 +376,8 @@ function restoreScreen() {
   clearBusy();
   root.replaceChildren(stash.nodes);
   root.dataset.screen = stash.screen;
+  // Parking the screen stopped its timers.
+  if (stash.screen === 'account' || stash.screen === 'account:waiting') watchForSignIn();
   stash = null;
   return true;
 }
@@ -519,9 +535,28 @@ const SIGN_IN_ENDED = {
   denied: 'The sign-in was denied in the browser.',
 };
 
+// The push and the watcher can both report one sign-in: once per drawn screen.
+let signedInAt = -1;
+
+function onSignedIn() {
+  if (signedInAt === screenGeneration) return;
+  signedInAt = screenGeneration;
+  signIn = null;
+  refresh();
+}
+
+// `eggie login` in a terminal signs this window in too; nothing is pushed for it.
+function watchForSignIn() {
+  const generation = screenGeneration;
+  whileShowing(3000, async () => {
+    if (await api().signed_in() && generation === screenGeneration) onSignedIn();
+  });
+}
+
 function showAccount(reason) {
   show('account', { reason });
   api().account_screen_shown();
+  watchForSignIn();
 }
 
 async function beginSignIn(mode, openPage) {
@@ -552,6 +587,7 @@ function showWaiting() {
   whileShowing(15000, () => {
     document.querySelector('[data-field="minutes"]').textContent = minutesLeft();
   });
+  watchForSignIn();
 }
 
 // Whole modules only, or the code blurs on a fractional device pixel ratio.
@@ -605,7 +641,7 @@ window.eggie.handlers.account = (event) => {
     stash = null;
     return;
   }
-  if (event.type === 'signed_in') return refresh();
+  if (event.type === 'signed_in') return onSignedIn();
   showAccount(SIGN_IN_ENDED[event.type] || '');
 };
 
@@ -738,7 +774,10 @@ function pollWhileShowing(firstDelay, tick) {
   next(firstDelay);
 }
 
-ACTIONS['new-kitchen'] = () => newKitchen(null);
+ACTIONS['new-kitchen'] = () => {
+  reportPlace('cloud');
+  return newKitchen(null);
+};
 ACTIONS['kitchen-back'] = () => refresh();
 
 ACTIONS['continue-to-payment'] = async () => {
@@ -917,7 +956,7 @@ function localCard(local, home) {
     repair: Boolean(localRepair), restart: failed && !localRepair,
   };
   // This computer can always be picked; 3a says when it can't take an agent yet.
-  return withAgents('local', data, 'local', local.agents || [], true);
+  return withAgents('local', data, 'local', local.agents || [], local.state !== 'setting_up');
 }
 
 ACTIONS['open-repair'] = () => {
@@ -1159,6 +1198,16 @@ function showReady(agent, kitchen, steps) {
     item.append(pick);
     list.append(item);
   });
+  const viewer = document.querySelector('[data-viewer]');
+  // The dialog itself is the backdrop; the stage is the empty space around the picture.
+  // A press that began on the picture, or the second click of the double-click
+  // that opened the viewer, must not close it.
+  let pressed = null;
+  viewer.addEventListener('pointerdown', (event) => { pressed = event.target; });
+  viewer.addEventListener('click', (event) => {
+    const outside = event.target === viewer || event.target === viewer.firstElementChild;
+    if (outside && pressed === event.target && event.detail < 2) viewer.close();
+  });
   const first = steps.findIndex((step) => step.media.length);
   pickStep(first < 0 ? 0 : first);
 }
@@ -1175,10 +1224,59 @@ function pickStep(index) {
     const img = el('img');
     img.src = path;
     img.alt = step.alt;
-    return img;
+    const zoom = el('button', 'ready-zoom');
+    zoom.type = 'button';
+    zoom.title = 'Enlarge';
+    const badge = el('span', 'zoom-badge');
+    badge.append(el('span', 'ic ic-maximize'));
+    zoom.append(img, badge);
+    zoom.addEventListener('click', () => openViewer(path, step.alt));
+    return zoom;
   }));
   if (!pictures.length) pane.append(el('p', 'ready-placeholder', step ? step.alt : ''));
 }
+
+// Opens fitted to the window; a click goes to the picture's own pixels, around the point clicked.
+function openViewer(path, alt) {
+  const viewer = document.querySelector('[data-viewer]');
+  const stage = viewer.querySelector('[data-viewer-stage]');
+  const img = el('img');
+  img.src = path;
+  img.alt = alt;
+  const zoom = el('button', 'viewer-zoom');
+  zoom.type = 'button';
+  zoom.setAttribute('aria-label', 'Show full size');
+  zoom.append(img);
+  // Full size only helps while the picture is drawn smaller than its own pixels.
+  const measure = () => {
+    if (zoom.classList.contains('full')) return;
+    const grows = img.naturalWidth > img.clientWidth + 1;
+    zoom.classList.toggle('grows', grows);
+    zoom.setAttribute('aria-disabled', String(!grows));
+  };
+  img.addEventListener('load', measure);
+  const resized = new ResizeObserver(measure);
+  resized.observe(stage);
+  viewer.addEventListener('close', () => resized.disconnect(), { once: true });
+  zoom.addEventListener('click', (event) => {
+    const full = zoom.classList.contains('full');
+    if (event.detail > 1 || (!full && !zoom.classList.contains('grows'))) return;
+    const box = img.getBoundingClientRect();
+    // A keyboard press has no point: zoom on the middle.
+    const x = event.detail ? (event.clientX - box.left) / box.width : 0.5;
+    const y = event.detail ? (event.clientY - box.top) / box.height : 0.5;
+    zoom.classList.toggle('full', !full);
+    zoom.setAttribute('aria-label', full ? 'Show full size' : 'Fit to window');
+    if (full) return measure();
+    stage.scrollLeft = x * stage.scrollWidth - stage.clientWidth / 2;
+    stage.scrollTop = y * stage.scrollHeight - stage.clientHeight / 2;
+  });
+  viewer.setAttribute('aria-label', alt);
+  stage.replaceChildren(zoom);
+  viewer.showModal();
+}
+
+ACTIONS['close-viewer'] = () => document.querySelector('[data-viewer]').close();
 
 // A guide body is HTML from a checked manifest. It is rebuilt from the
 // allowlisted tags only, as new elements: never parsed into the page itself.

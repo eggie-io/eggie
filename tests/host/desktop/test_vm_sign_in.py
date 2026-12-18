@@ -8,6 +8,10 @@ from host.desktop.api import DesktopApi
 from host.desktop.vm_sign_in import sign_in_vm
 
 
+class _Provider:
+    def take_setup_telemetry(self): return {}
+
+
 class FakeClient:
     def __init__(self, statuses, sign_in=None):
         self.statuses = list(statuses)
@@ -71,7 +75,7 @@ def test_install_finishes_when_nobody_approves(tmp_path):
     pushed, opened, clock = [], [], Clock()
     client = FakeClient([{"state": "signed_out"}, {"state": "pending"}])
     steps = [Step("connect", lambda: None, always_run=True), Step("verify", lambda: None)]
-    api = DesktopApi(object(), InstallState(tmp_path / "s.json"), push=pushed.append,
+    api = DesktopApi(_Provider(), InstallState(tmp_path / "s.json"), push=pushed.append,
                      probe_fn=lambda p: Readiness(), steps_factory=lambda: steps,
                      client_factory=lambda p: client, open_url=opened.append,
                      sleep=clock.sleep, clock=clock)
@@ -95,7 +99,7 @@ def test_an_already_signed_in_vm_never_shows_the_approve_prompt(tmp_path):
     pushed = []
     client = FakeClient([{"state": "signed_in"}])
     steps = [Step("connect", lambda: None, always_run=True)]
-    api = DesktopApi(object(), InstallState(tmp_path / "s.json"), push=pushed.append,
+    api = DesktopApi(_Provider(), InstallState(tmp_path / "s.json"), push=pushed.append,
                      probe_fn=lambda p: Readiness(), steps_factory=lambda: steps,
                      client_factory=lambda p: client, open_url=lambda u: None,
                      sleep=lambda s: None)
@@ -113,7 +117,7 @@ def test_open_the_page_again_reopens_the_approve_page_only_while_waiting(tmp_pat
         clock.sleep(seconds)
         reopened.append(api.open_vm_sign_in_page()["ok"])
 
-    api = DesktopApi(object(), InstallState(tmp_path / "s.json"), push=lambda e: None,
+    api = DesktopApi(_Provider(), InstallState(tmp_path / "s.json"), push=lambda e: None,
                      probe_fn=lambda p: Readiness(), steps_factory=lambda: steps,
                      client_factory=lambda p: client, open_url=opened.append,
                      sleep=sleep, clock=clock)

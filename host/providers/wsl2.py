@@ -232,6 +232,8 @@ def _agent_apps(env, agent_id: str) -> list[Path]:
                             Path(local) / "AnthropicClaude" / "claude.exe"],
             "codex": [aliases / "OpenAI.Codex_2p2nqsd0c76g0" / "chatgpt-desktop.exe"],
             "cursor": [Path(local) / "Programs" / "cursor" / "Cursor.exe"],
+            # The folder also holds "Antigravity IDE.exe", a different app.
+            "antigravity": [Path(local) / "Programs" / "Antigravity" / "Antigravity.exe"],
         }.get(agent_id, [])
     if programs and agent_id == "cursor":
         # Cursor's all-users install; not seen on a real machine.

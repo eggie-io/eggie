@@ -50,6 +50,7 @@ _AGENT_APPS = {
     # The guide's screenshots show Codex inside the ChatGPT app.
     "codex": ("Codex.app", "ChatGPT.app"),
     "cursor": ("Cursor.app",),
+    "antigravity": ("Antigravity.app",),
 }
 
 

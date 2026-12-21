@@ -540,12 +540,13 @@ def test_a_service_url_that_is_not_plain_https_is_refused_before_installing(tmp_
     assert "install.sh args" not in result.stdout
 
 
-def _failed_install(tmp_path, *, blocked: dict, install_code=1):
-    """An install.sh that fails, with curl failing for each host in `blocked` (host -> curl code)."""
+def _failed_install(tmp_path, *, blocked: dict, install_code=1, status="000"):
+    """An install.sh that fails, with curl failing for each host in `blocked` (host -> curl code)
+    after printing `status`, the HTTP status it got."""
     ref = "runtime-v0.1.0"
     tar_path = _archive_with_install_sh(
         tmp_path, ref, f'#!/usr/bin/env bash\necho "E: broken" >&2\nexit {install_code}\n')
-    cases = "".join(f"*://{host}*) exit {code} ;;\n" for host, code in blocked.items())
+    cases = "".join(f"*://{host}*) printf {status}; exit {code} ;;\n" for host, code in blocked.items())
     curl = ('for a in "$@"; do case "$a" in\n'
             f'*/archive/*) cp "{tar_path}" "$4"; exit 0 ;;\n{cases}esac; done\n')
     environ = _bin(tmp_path, dpkg="exit 0\n", curl=curl, git=_git_listing(tmp_path, [ref]))
@@ -559,18 +560,33 @@ def _failed_install(tmp_path, *, blocked: dict, install_code=1):
 
 
 def test_a_failed_install_names_only_the_sites_it_cannot_reach(tmp_path):
-    result = _failed_install(tmp_path, blocked={"ghcr.io": 60, "deb.nodesource.com": 6})
+    result = _failed_install(tmp_path, blocked={
+        "ghcr.io": 60, "deb.nodesource.com": 6, "cli.github.com": 6})
     assert result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
     assert "E: broken" in result.stderr
     # Last, where the event and the update's status line look for the cause.
     assert result.stderr.splitlines()[-1] == (
-        "could not reach deb.nodesource.com (name not found), ghcr.io (certificate not trusted)")
+        "could not reach ghcr.io (certificate not trusted); "
+        "cli.github.com, deb.nodesource.com (name not found)")
 
 
 def test_a_failed_install_with_every_site_reachable_keeps_its_own_code(tmp_path):
     result = _failed_install(tmp_path, blocked={}, install_code=3)
     assert result.returncode == 3
     assert "could not reach" not in result.stderr
+
+
+def test_a_site_that_answers_too_slowly_is_not_called_blocked(tmp_path):
+    result = _failed_install(tmp_path, blocked={"github.com": 28}, status="200")
+    assert result.returncode == 1
+    assert "could not reach" not in result.stderr
+
+
+def test_a_machine_with_no_network_fits_the_updates_status_line(tmp_path):
+    # update-now.sh keeps 300 characters.
+    result = _failed_install(tmp_path, blocked={"": 6})
+    line = result.stderr.splitlines()[-1]
+    assert line.endswith("(name not found)") and len(line) <= 300
 
 
 def test_without_curl_no_site_is_blamed(tmp_path):

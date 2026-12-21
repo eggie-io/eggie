@@ -21,7 +21,7 @@ install also writes `/opt/eggie/runtime.env` (`EGGIE_RUNTIME_URL`, `EGGIE_RUNTIM
 source a later update reads. The whole flow — install, repair and update alike — runs under
 `flock /opt/eggie/update.lock`, so a host-started update and the boot unit can't interleave.
 
-Any failure ends in `on_exit`, which asks every site an install downloads from (`unreachable_sites`)
+Any failure ends in `on_exit`, which asks the sites an install downloads from (`unreachable_sites`)
 and, when one does not answer, names it on the last stderr line and exits 75; otherwise the failing
 command's own code stands. It never runs before or during an install that works. A new download
 source in `install.sh` or `stack.yml` belongs in that list.

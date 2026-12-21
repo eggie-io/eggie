@@ -157,15 +157,18 @@ def test_the_stub_runs_the_script_it_downloaded(tmp_path):
     assert result.stdout.strip() == "runtime-ran"
 
 
-def test_a_broken_download_runs_nothing_and_says_so(tmp_path):
+@pytest.mark.parametrize("curl_code, exit_code", [
+    (6, constants.BOOTSTRAP_NETWORK_EXIT),
+    (22, 1),  # an HTTP error: the site answered, so nothing is blocked
+])
+def test_a_broken_download_runs_nothing_and_says_so(tmp_path, curl_code, exit_code):
     # Piping curl straight into bash would execute whatever arrived before the
     # connection dropped.
-    env = _fake_curl(tmp_path, "echo 'echo half-a-script'\nexit 22\n")
+    env = _fake_curl(tmp_path, f"echo 'echo half-a-script'\nexit {curl_code}\n")
     result = _run_stub(tmp_path, env)
-    assert result.returncode != 0
     assert "could not download" in result.stderr
     assert "half-a-script" not in result.stdout
-    assert result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+    assert result.returncode == exit_code
 
 
 def test_every_run_tells_the_installer_which_apis_this_host_speaks():

@@ -23,8 +23,8 @@ ERROR_CODES = frozenset({
     "vm_configure_failed", "vm_start_failed", "vm_stop_failed", "vm_unresponsive",
     "port_forward_failed", "ssh_setup_failed", "bootstrap_failed", "bootstrap_no_network",
     "bootstrap_incomplete", "bootstrap_bad_source", "api_unreachable",
-    "api_incompatible", "api_not_accepted", "api_error", "verify_no_answer", "verify_http_error", "verify_not_running",
-    "verify_no_address", "verify_cleanup_failed", "job_timeout", "job_failed",
+    "api_incompatible", "api_not_accepted", "api_error", "verify_no_answer",
+    "verify_http_error", "verify_not_running", "verify_no_address", "verify_cleanup_failed", "job_timeout", "job_failed",
     "vm_remove_failed", "wsl_restart_failed", "vm_running", "webview_unavailable", "uncaught",
     "bridge_reply_lost",
 })

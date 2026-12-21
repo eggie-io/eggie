@@ -92,6 +92,9 @@ class WindowsDesktop:
         from .tray_win import let_session_end_close
         let_session_end_close(on_session_end)
 
+    def allow_folder_picks(self) -> None:
+        """Nothing to do: WebView2 draws its own picker, folders included."""
+
     def tray(self, *, icons, on_open, on_settings, on_quit):
         from .tray_win import WinTray
         return WinTray(icons=icons, theme=self._theme, on_open=on_open,

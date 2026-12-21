@@ -55,6 +55,7 @@ class FakeDesktop:
     def watch_links(self, on_link): self.link_watch = on_link
     def watch_login_launch(self, on_login): self.login_watch = on_login
     def let_session_end_close(self, on_session_end): self.session_end = on_session_end
+    def allow_folder_picks(self): pass
     def on_window_shown(self, visible): pass
     def style_title_bar(self, window): self.styled.append(window)
     def tray(self, **kwargs):

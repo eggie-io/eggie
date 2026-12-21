@@ -26,8 +26,40 @@
   <p class="notice-head"><span class="ic ic-alert-triangle" aria-hidden="true"></span>Something went wrong.</p>
   <pre class="notice-detail" id="notice-detail"></pre>
   <button class="btn-secondary" data-action="copy-log">Copy log</button>
+  <button class="btn-secondary" data-action="send-report" data-screen="notice">Send report</button>
   <button class="btn-secondary" data-action="dismiss-notice">Dismiss</button>
 </aside>
+
+<!-- Outside #screen for the same reason as #notice: the screen under it stays. -->
+<dialog class="report" data-report aria-labelledby="report-title">
+  <div class="report-body" data-report-form>
+    <h2 class="title" id="report-title">Send this report to Eggie</h2>
+    <p class="lede">We'll get the text below, with your app version and your operating system version. Your user name, computer name, folders and email addresses have been taken out. Nothing from your projects is sent.</p>
+    <pre class="report-text" data-report-text tabindex="0"></pre>
+    <label class="choice">
+      <input type="checkbox" data-report-share>
+      <b>Share my email so Eggie can contact me about this</b>
+      <span class="check-desc" data-report-account></span>
+    </label>
+    <div class="field field-name" data-report-typed hidden>
+      <label for="report-email">Your email</label>
+      <input id="report-email" type="email" data-report-email autocomplete="email" spellcheck="false">
+    </div>
+    <p class="hint">We use it only to reply about this report. Reports are deleted after 90 days.</p>
+    <p class="hint report-error" data-report-error role="alert" hidden></p>
+    <div class="row">
+      <button class="btn-primary" data-report-send>Send report</button>
+      <button class="btn-secondary" data-report-close>Cancel</button>
+    </div>
+  </div>
+  <div class="report-body" data-report-result hidden>
+    <p class="lede" data-report-message role="status"></p>
+    <div class="row">
+      <button class="btn-primary" data-report-retry hidden>Try again</button>
+      <button class="btn-secondary" data-report-close>Close</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- Shown while a bridge call or a job is still out. Every screen change
      re-probes the VM through several wsl.exe/limactl calls. -->
@@ -536,7 +568,8 @@
       </div>
       <details class="log"><summary>Show logs</summary>
         <pre data-field="problem"></pre>
-        <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="unreachable">Send report</button></details>
     </div>
   </section>
 </template>
@@ -562,7 +595,8 @@
       </div>
       <details class="log"><summary>Show logs</summary>
         <pre data-field="problem"></pre>
-        <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="unresponsive">Send report</button></details>
     </div>
   </section>
 </template>
@@ -604,7 +638,8 @@
       </div>
       <details class="log"><summary>Show logs</summary>
         <pre data-field="message"></pre>
-        <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="runtime-update:failed">Send report</button></details>
     </div>
   </section>
 </template>
@@ -623,7 +658,8 @@
     </div>
     <details class="log"><summary>Show logs</summary>
       <pre data-field="message"></pre>
-      <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+      <button class="btn-copy" data-action="copy-log">Copy log</button>
+      <button class="btn-copy btn-send" data-action="send-report" data-screen="recover-confirm">Send report</button></details>
   </section>
 </template>
 
@@ -769,7 +805,8 @@
         </div>
         <details class="log" data-when="message"><summary>Show the log</summary>
           <pre data-field="message"></pre>
-          <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+          <button class="btn-copy" data-action="copy-log">Copy log</button>
+          <button class="btn-copy btn-send" data-action="send-report" data-screen="install:failed">Send report</button></details>
       </div>
       <div class="rows-col"><ol class="rows" data-rows></ol></div>
     </div>
@@ -798,7 +835,8 @@
         </div>
         <details class="log" data-when="message"><summary>Show the log</summary>
           <pre data-field="message"></pre>
-          <button class="btn-copy" data-action="copy-log">Copy log</button></details>
+          <button class="btn-copy" data-action="copy-log">Copy log</button>
+          <button class="btn-copy btn-send" data-action="send-report" data-screen="install:dead-end">Send report</button></details>
       </div>
       <div class="rows-col"><ol class="rows" data-rows></ol></div>
     </div>
@@ -810,7 +848,8 @@
     <h2 class="title">Doctor</h2>
     <pre class="log" data-field="text"></pre>
     <div class="row"><button class="btn-primary" data-action="go-home">Done</button>
-      <button class="btn-copy" data-action="copy-log">Copy log</button></div>
+      <button class="btn-copy" data-action="copy-log">Copy log</button>
+      <button class="btn-copy btn-send" data-action="send-report" data-screen="doctor">Send report</button></div>
   </section>
 </template>
 

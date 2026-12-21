@@ -1,0 +1,29 @@
+{
+  "name": "Antigravity",
+  "icon": "icon.webp",
+  "get_url": "https://antigravity.google/download",
+  "connect": null,
+  "steps": {
+    "mac": {
+      "local": [
+        {"title": "Choose {ssh_host}", "body": "<ol><li>Open the Antigravity app and sign in.</li><li>Click <b>This Computer</b> above the prompt box.</li><li>Select <b>SSH Host</b>.</li><li>Choose <b>{ssh_host}</b>.</li></ol>", "alt": "Screenshot · SSH Host menu with {ssh_host}", "media": ["media/mac-antigravity-1.png"]},
+        {"title": "Sign in and start prompting", "body": "<p>Antigravity opens a new window for <b>{ssh_host}</b> and asks you to sign in once more. Click <b>Continue with Google</b> and follow the sign-in.</p><p>Then tell Antigravity what to build.</p>", "alt": "Screenshot · Welcome to Antigravity with Continue with Google", "media": ["media/mac-antigravity-2.png"]}
+      ],
+      "cloud": [
+        {"title": "Choose {ssh_host}", "body": "<ol><li>Open the Antigravity app and sign in.</li><li>Click <b>This Computer</b> above the prompt box.</li><li>Select <b>SSH Host</b>.</li><li>Choose <b>{ssh_host}</b>.</li></ol>", "alt": "Screenshot · SSH Host menu with {ssh_host}", "media": ["media/mac-antigravity-1.png", "media/cloud-antigravity-1.png"]},
+        {"title": "Sign in and start prompting", "body": "<p>Antigravity opens a new window for <b>{ssh_host}</b> and asks you to sign in once more. Click <b>Continue with Google</b> and follow the sign-in.</p><p>Then tell Antigravity what to build.</p>", "alt": "Screenshot · Welcome to Antigravity with Continue with Google", "media": ["media/mac-antigravity-2.png"]}
+      ]
+    },
+    "windows": {
+      "local": [
+        {"title": "Open Settings", "body": "Open the Antigravity app, sign in, and click <b>Settings</b> at the bottom left.", "alt": "Screenshot · Antigravity start screen with Settings at the bottom left", "media": ["media/win-antigravity-1.png"]},
+        {"title": "Connect to eggie-vm", "body": "<ol><li>Open <b>Environments</b>.</li><li>Under <b>Windows Subsystem for Linux</b>, click <b>Connect</b> next to <b>eggie-vm</b>.</li></ol>", "alt": "Screenshot · Environments settings with Connect next to eggie-vm", "media": ["media/win-antigravity-2.png"]},
+        {"title": "Sign in and start prompting", "body": "<p>Antigravity opens again inside <b>eggie-vm</b> and asks you to sign in once more. Click <b>Continue with Google</b> and follow the sign-in.</p><p>Then tell Antigravity what to build.</p>", "alt": "Screenshot · Welcome to Antigravity with Continue with Google", "media": ["media/mac-antigravity-2.png"]}
+      ],
+      "cloud": [
+        {"title": "Choose {ssh_host}", "body": "<ol><li>Open the Antigravity app and sign in.</li><li>Click <b>This Computer</b> above the prompt box.</li><li>Select <b>SSH Host</b>.</li><li>Choose <b>{ssh_host}</b>.</li></ol>", "alt": "Screenshot · SSH Host menu with {ssh_host}", "media": ["media/cloud-antigravity-1.png"]},
+        {"title": "Sign in and start prompting", "body": "<p>Antigravity opens a new window for <b>{ssh_host}</b> and asks you to sign in once more. Click <b>Continue with Google</b> and follow the sign-in.</p><p>Then tell Antigravity what to build.</p>", "alt": "Screenshot · Welcome to Antigravity with Continue with Google", "media": ["media/mac-antigravity-2.png"]}
+      ]
+    }
+  }
+}

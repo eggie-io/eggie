@@ -14,7 +14,7 @@ UI = Path(__file__).resolve().parents[3] / "host" / "desktop" / "ui"
 
 def test_every_manifest_parses_and_names_existing_media():
     manifests = agents.load(UI)
-    assert [m.id for m in manifests] == ["claude-code", "codex", "cursor"]
+    assert [m.id for m in manifests] == ["claude-code", "codex", "cursor", "antigravity"]
     for m in manifests:
         assert (UI / m.icon).is_file(), m.icon
         for os_name in agents.OSES:

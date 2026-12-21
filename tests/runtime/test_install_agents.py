@@ -99,3 +99,23 @@ def test_a_projects_link_pointing_elsewhere_is_left_alone_and_reported(tmp_path)
     result = _install(home)
     assert os.readlink(home / "projects") == str(elsewhere)
     assert "left" in result.stdout
+
+
+def test_no_shipped_agent_reads_as_connected_right_after_its_instructions_are_installed(
+        tmp_path, monkeypatch):
+    # detect.ignore has to name every file the install itself puts under an agent's home.
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("agents_py", SOURCE / "install" / "lib" / "agents.py")
+    agents_py = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "agents_py", agents_py)  # dataclasses look the module up
+    spec.loader.exec_module(agents_py)
+    _install(tmp_path)
+    agents = agents_py.load(SOURCE / "agents")
+    assert agents, "scanned no agents"
+    for agent in agents:
+        assert not agents_py.connected(agent, [str(tmp_path)]), agent.id
+    (tmp_path / ".antigravity-hub-server").mkdir()
+    (tmp_path / ".antigravity-hub-server" / "data").mkdir()
+    antigravity = next(a for a in agents if a.id == "antigravity")
+    assert agents_py.connected(antigravity, [str(tmp_path)])

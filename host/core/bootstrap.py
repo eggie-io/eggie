@@ -17,12 +17,13 @@ class BootstrapError(RuntimeError):
 
 # Downloaded in full before it runs: `curl | bash` executes whatever arrived
 # before a dropped connection. python3 covers a rootfs that ships without curl.
+# 75 is constants.BOOTSTRAP_NETWORK_EXIT.
 _STUB = """set -euo pipefail
 if command -v curl >/dev/null 2>&1; then
-  script="$(curl -fsSL "$1")" || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
+  script="$(curl -fsSL "$1")" || { echo "could not download the Eggie installer from $1" >&2; exit 75; }
 else
   script="$(python3 -c 'import sys, urllib.request; sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=60).read().decode())' "$1")" \\
-    || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
+    || { echo "could not download the Eggie installer from $1" >&2; exit 75; }
 fi
 EGGIE_RUNTIME_URL="$1" bash -c "$script"
 """
@@ -51,7 +52,9 @@ def _run(provider, argv, *, step: str):
         detail = _TERMINAL_ESCAPE.sub("", result.stderr or result.stdout).strip()
         raise BootstrapError(
             f"{step} failed inside the VM (exit {result.returncode})"
-            + (f":\n{detail}" if detail else "."))
+            + (f":\n{detail}" if detail else "."),
+            "bootstrap_no_network" if result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+            else "bootstrap_failed")
     return result
 
 

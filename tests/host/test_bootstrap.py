@@ -14,11 +14,13 @@ class FakeProvider:
     """Guest stand-in. A successful installer run writes the marker, as
     runtime/install/install.sh does on its last line."""
 
-    def __init__(self, *, installed=False, fail=False, stderr="", writes_marker=True):
+    def __init__(self, *, installed=False, fail=False, stderr="", writes_marker=True,
+                 code=1):
         self.execs = []
         self.installed = installed
         self._fail = fail
         self._stderr = stderr
+        self._code = code
         self._writes_marker = writes_marker
 
     def exec(self, argv, *, root=False):
@@ -26,7 +28,7 @@ class FakeProvider:
         if argv[:2] == ["test", "-s"]:
             return Completed(0 if self.installed else 1, "", "")
         if self._fail:
-            return Completed(1, "", self._stderr)
+            return Completed(self._code, "", self._stderr)
         if self._writes_marker:
             self.installed = True
         return Completed(0, "", "")
@@ -163,6 +165,7 @@ def test_a_broken_download_runs_nothing_and_says_so(tmp_path):
     assert result.returncode != 0
     assert "could not download" in result.stderr
     assert "half-a-script" not in result.stdout
+    assert result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
 
 
 def test_every_run_tells_the_installer_which_apis_this_host_speaks():
@@ -189,6 +192,8 @@ def test_bootstrap_failures_carry_catalogued_codes():
     codes = {}
     for name, call in (
             ("bootstrap_failed", lambda: bootstrap(FakeProvider(fail=True))),
+            ("bootstrap_no_network", lambda: bootstrap(
+                FakeProvider(fail=True, code=constants.BOOTSTRAP_NETWORK_EXIT))),
             ("bootstrap_incomplete", lambda: bootstrap(FakeProvider(writes_marker=False))),
             ("bootstrap_bad_source", lambda: bootstrap(FakeProvider(), source="a b"))):
         with pytest.raises(BootstrapError) as e:

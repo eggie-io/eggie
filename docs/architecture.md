@@ -46,6 +46,7 @@ This is everything the two halves agree on. It is small on purpose:
 | Item | Value | Direction |
 |---|---|---|
 | Bootstrap | fetch `runtime/install/get.sh` from `main`, run it with `bash` | host → VM |
+| Blocked network | `get.sh` exits `75` when it failed and a site it installs from does not answer | VM → host |
 | Installed marker | `/opt/eggie/runtime.version` | VM → host |
 | API token | `/opt/eggie/api.token` | VM → host |
 | API | port `39099`, `GET /health` returns `api` (wire-protocol number) | VM → host |

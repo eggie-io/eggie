@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from host.core import constants
+
 ROOT = Path(__file__).resolve().parents[2]
 GET = ROOT / "runtime" / "install" / "get.sh"
 IMAGE_VERSION = ROOT / "runtime" / "install" / "lib" / "image-version.sh"
@@ -536,3 +538,56 @@ def test_a_service_url_that_is_not_plain_https_is_refused_before_installing(tmp_
     assert "EGGIE_CLOUD_URL must be an https URL" in result.stderr
     assert not (root / "site.env").exists()
     assert "install.sh args" not in result.stdout
+
+
+def _failed_install(tmp_path, *, blocked: dict, install_code=1):
+    """An install.sh that fails, with curl failing for each host in `blocked` (host -> curl code)."""
+    ref = "runtime-v0.1.0"
+    tar_path = _archive_with_install_sh(
+        tmp_path, ref, f'#!/usr/bin/env bash\necho "E: broken" >&2\nexit {install_code}\n')
+    cases = "".join(f"*://{host}*) exit {code} ;;\n" for host, code in blocked.items())
+    curl = ('for a in "$@"; do case "$a" in\n'
+            f'*/archive/*) cp "{tar_path}" "$4"; exit 0 ;;\n{cases}esac; done\n')
+    environ = _bin(tmp_path, dpkg="exit 0\n", curl=curl, git=_git_listing(tmp_path, [ref]))
+    for name in ("EGGIE_RUNTIME_REF", "EGGIE_RUNTIME_REPAIR", "EGGIE_RUNTIME_API",
+                 "EGGIE_RUNTIME_UPDATE", "EGGIE_SITE_HOST", "EGGIE_SITE_DOMAIN"):
+        environ.pop(name, None)
+    root = tmp_path / "opt-eggie"
+    root.mkdir()
+    script = GET.read_text().replace("/opt/eggie", str(root))
+    return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True)
+
+
+def test_a_failed_install_names_only_the_sites_it_cannot_reach(tmp_path):
+    result = _failed_install(tmp_path, blocked={"ghcr.io": 60, "deb.nodesource.com": 6})
+    assert result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+    assert "E: broken" in result.stderr
+    # Last, where the event and the update's status line look for the cause.
+    assert result.stderr.splitlines()[-1] == (
+        "could not reach deb.nodesource.com (name not found), ghcr.io (certificate not trusted)")
+
+
+def test_a_failed_install_with_every_site_reachable_keeps_its_own_code(tmp_path):
+    result = _failed_install(tmp_path, blocked={}, install_code=3)
+    assert result.returncode == 3
+    assert "could not reach" not in result.stderr
+
+
+def test_without_curl_no_site_is_blamed(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = subprocess.run(
+        ["/bin/bash", "-c", f'source "{GET}" && PATH="{empty}" && unreachable_sites'],
+        capture_output=True, text=True)
+    assert (result.returncode, result.stdout) == (0, "")
+
+
+def test_a_run_that_fails_before_the_update_lock_leaves_the_other_runs_stack_alone(tmp_path):
+    root = tmp_path / "opt-eggie"
+    root.mkdir()
+    (root / "stack.next.yml").write_text("theirs")
+    environ = _bin(tmp_path, dpkg="exit 0\n", curl="exit 0\n", flock="exit 1\n")
+    script = GET.read_text().replace("/opt/eggie", str(root))
+    result = subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert (root / "stack.next.yml").read_text() == "theirs"

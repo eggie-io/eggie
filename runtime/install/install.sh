@@ -82,7 +82,14 @@ fi
 test -x /usr/bin/docker || { echo 'docker-ce did not install /usr/bin/docker' >&2; exit 1; }
 
 # 2. enable docker (systemd must be on — set via wsl.conf during create())
-systemctl enable --now docker
+if ! systemctl enable --now docker; then
+  # systemctl only points at the journal; dockerd's own error is the cause.
+  docker_log="$(journalctl -u docker.service -n 40 --no-pager -o cat 2>/dev/null)" || true
+  printf '%s\n' "$docker_log" >&2
+  docker_error="$(grep -E 'failed to start|level=(fatal|error)' <<<"$docker_log" | tail -n 1)" || true
+  echo "Docker did not start: ${docker_error:-its log gives no reason}" >&2
+  exit 1
+fi
 
 # 3. edge network (idempotent)
 /usr/bin/docker network inspect edge >/dev/null 2>&1 || /usr/bin/docker network create edge
@@ -214,8 +221,9 @@ else
       echo "this machine's architecture ($(uname -m)). The registry answered" >&2
       echo "fine -- that image needs a build for this architecture." >&2
     else
-      echo "could not pull the Eggie images: the registry was unreachable." >&2
-      echo "Check the network connection or proxy and run setup again." >&2
+      echo "could not pull the Eggie images. The download ended with:" >&2
+      # The host keeps stderr only, and tee sent this to stdout.
+      grep -v '^[[:space:]]*$' "$PULL_LOG" | tail -n 3 >&2 || true
     fi
     rm -f "$PULL_LOG"
     exit 1

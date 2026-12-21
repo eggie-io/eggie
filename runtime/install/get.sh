@@ -14,6 +14,61 @@ RUNTIME_DIR=/opt/eggie/runtime
 # Script-scoped, not local to main: the EXIT trap below runs after main
 # returns, once main's own locals are already out of scope.
 tmp=
+# The host tells "blocked network" from any other failure by this code; equal
+# to BOOTSTRAP_NETWORK_EXIT in host/core/constants.py.
+NETWORK_EXIT=75
+
+# site_problem <url>: "<host> (<what went wrong>)", or nothing when any HTTP
+# answer comes back.
+site_problem() {
+  local rc=0 problem
+  # A dead resolver takes 10 s to say so; a shorter limit would hide it as "no answer".
+  curl -sS "$1" -o /dev/null --connect-timeout 12 --max-time 15 2>/dev/null || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    6) problem="name not found" ;;
+    7|28) problem="no answer" ;;
+    60) problem="certificate not trusted" ;;
+    *) problem="curl error $rc" ;;
+  esac
+  echo "${1#*://} ($problem)"
+}
+
+# unreachable_sites: the sites an install downloads from that do not answer,
+# on one line. Keep in step with install.sh and stack.yml's registries.
+unreachable_sites() {
+  command -v curl >/dev/null 2>&1 || return 0
+  local site mirror=http://archive.ubuntu.com
+  [[ "$(uname -m)" == x86_64 ]] || mirror=http://ports.ubuntu.com
+  {
+    for site in https://github.com https://codeload.github.com https://ghcr.io \
+        https://registry-1.docker.io https://download.docker.com https://cli.github.com \
+        https://deb.nodesource.com https://registry.npmjs.org "$mirror"; do
+      site_problem "$site" &
+    done
+    wait
+  } | sort | paste -sd, - | sed 's/,/, /g'
+}
+
+# Asked only after a failure: a wrong answer must never stop an install that
+# would have worked.
+on_exit() {
+  local rc=$? blocked
+  trap - EXIT
+  # tmp is set under the update lock; before that stack.next.yml is another run's.
+  if [[ -n "$tmp" ]]; then
+    rm -rf "$tmp"
+    rm -f /opt/eggie/stack.next.yml
+  fi
+  if (( rc )); then
+    blocked="$(unreachable_sites)" || blocked=""
+    if [[ -n "$blocked" ]]; then
+      echo "could not reach $blocked" >&2
+      rc=$NETWORK_EXIT
+    fi
+  fi
+  exit "$rc"
+}
 
 # release_api <repo> <tag>: the api number a release declares; empty when it
 # declares none (every release cut before release.json existed).
@@ -65,6 +120,7 @@ resolve_ref() {
 }
 
 main() {
+  trap on_exit EXIT
   export DEBIAN_FRONTEND=noninteractive
   local missing=() pkg
   for pkg in ca-certificates curl git; do
@@ -146,7 +202,6 @@ main() {
   echo "installing Eggie runtime $ref"
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "${tmp:-}"; rm -f /opt/eggie/stack.next.yml' EXIT
   if ! curl -fsSL "$REPO/archive/$ref.tar.gz" -o "$tmp/runtime.tar.gz"; then
     echo "could not download Eggie runtime $ref from $REPO" >&2
     exit 1

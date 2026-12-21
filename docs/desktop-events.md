@@ -102,9 +102,11 @@ catalogued yet".
 
 ## Error reports
 
-When something goes wrong, the app shows a Send report button beside Copy log. Nothing is sent until you press it, and you see the exact text first.
+When something goes wrong, the app shows a Send report button beside Copy log. Nothing is sent until you press it, and you see the exact text first. The events above do not change: a report is separate from them.
 
-- A report holds the text shown on that screen and the last lines of the app's log, cleaned of your user name, computer name, folders and email addresses. It also holds the app version, OS, OS version and CPU architecture, and for setup the step and error code.
-- It is not linked to the anonymous events above.
-- Your email is included only if you tick the box, and is used only to reply about that report.
-- Reports and their email are deleted after 90 days. No IP address is stored.
+- **What it holds.** The text shown on that screen and the last lines of the app's log, cleaned of your user name, computer name, folders and email addresses. With it go the app version, OS, OS version and CPU architecture, and for a failed setup the step and its error code. Nothing from your projects.
+- **Not linked to anything.** A report carries no `session_id`, account, cookie or machine id, so it is not linked to the anonymous events, to other reports or to the website visitor.
+- **Your email, only if you tick the box.** "Share my email so Eggie can contact me about this" is off by default. Ticked, the report carries your account email when you are signed in, or the one you type when you are not. Unticked, no email leaves the computer.
+- **What the email is for.** Only to reply about that report. It is not added to your account, a mailing list or analytics. A reply is ordinary support email, kept as the [privacy policy](https://eggie.io/privacy) says for messages to us.
+- **When it is removed.** Reports are deleted after 90 days, together with their email. The team's notice about a new report holds neither the log nor the email.
+- **No IP address** is stored with a report.

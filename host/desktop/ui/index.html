@@ -34,7 +34,7 @@
 <dialog class="report" data-report aria-labelledby="report-title">
   <div class="report-body" data-report-form>
     <h2 class="title" id="report-title">Send this report to Eggie</h2>
-    <p class="lede">We'll get the text below, with your app version and your operating system version. Your user name, computer name, folders and email addresses have been taken out. Nothing from your projects is sent.</p>
+    <p class="lede">We'll get the text below, with your app version, operating system version and processor type, and for a failed setup the step and its error code. Your user name, computer name, folders and email addresses have been taken out. Nothing from your projects is sent.</p>
     <pre class="report-text" data-report-text tabindex="0"></pre>
     <label class="choice">
       <input type="checkbox" data-report-share>
@@ -45,7 +45,7 @@
       <label for="report-email">Your email</label>
       <input id="report-email" type="email" data-report-email autocomplete="email" spellcheck="false">
     </div>
-    <p class="hint">We use it only to reply about this report. Reports are deleted after 90 days.</p>
+    <p class="hint">Your email is sent only if you tick the box. We use it only to reply about this report. Reports are deleted after 90 days, together with the email.</p>
     <p class="hint report-error" data-report-error role="alert" hidden></p>
     <div class="row">
       <button class="btn-primary" data-report-send>Send report</button>

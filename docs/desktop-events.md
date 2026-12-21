@@ -99,3 +99,12 @@ catalogued yet".
 | `webview_unavailable` | — (`app_error`) | The window could not open (on Windows usually the missing WebView2 runtime). |
 | `uncaught` | — (`app_error`) | An exception nothing caught; `message` says which. |
 | `bridge_reply_lost` | — (`app_error`) | The window loaded a new page before a call's answer arrived; harmless. `message` is the function name. |
+
+## Error reports
+
+When something goes wrong, the app shows a Send report button beside Copy log. Nothing is sent until you press it, and you see the exact text first.
+
+- A report holds the text shown on that screen and the last lines of the app's log, cleaned of your user name, computer name, folders and email addresses. It also holds the app version, OS, OS version and CPU architecture, and for setup the step and error code.
+- It is not linked to the anonymous events above.
+- Your email is included only if you tick the box, and is used only to reply about that report.
+- Reports and their email are deleted after 90 days. No IP address is stored.

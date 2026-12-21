@@ -210,6 +210,14 @@ def test_a_declined_prompt_gets_an_action_that_names_no_wsl_step(tmp_path):
     assert "WSL" not in e.value.action and "Linux" not in e.value.action
 
 
+def test_a_blocked_download_inside_the_vm_gets_advice_about_the_connection(tmp_path):
+    steps = [Step("bootstrap", _failing(ProviderError("bootstrap_no_network", "x")),
+                  action="step text")]
+    with pytest.raises(InstallError) as e:
+        run_install(steps, InstallState(tmp_path / "s.json"), lambda p: None)
+    assert "VPN" in e.value.action and "antivirus" in e.value.action
+
+
 def test_a_failure_without_a_catalogued_code_keeps_the_steps_action(tmp_path):
     steps = [Step("create_vm", _failing(ProviderError("vm_import_failed", "x")),
                   action="step text")]

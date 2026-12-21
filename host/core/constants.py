@@ -38,6 +38,8 @@ COMPOSE_FILE = "docker-compose.yml"
 RUNTIME_URL = ("https://raw.githubusercontent.com/eggie-io/"
                "eggie/main/runtime/install/get.sh")
 RUNTIME_MARKER = f"{GUEST_ROOT}/runtime.version"
+# get.sh's exit code when the VM cannot reach a site it installs from.
+BOOTSTRAP_NETWORK_EXIT = 75
 
 # Written by the host on every connect; the VM's boot-time updater reads it to
 # stay on releases this host can drive.

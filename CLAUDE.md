@@ -36,7 +36,8 @@ public URL (optional) → Eggie service's Cloudflare tunnel → `tunnel` contain
 
 **The seam is a fixed contract and nothing else:** token path `/opt/eggie/api.token`, API port +
 `/health`'s `api` number, edge port, `/opt/eggie/runtime.version`, `/opt/eggie/host.json` (host →
-VM, the API numbers it accepts), `runtime/release.json`'s `api`. A change inside the VM must
+VM, the API numbers it accepts), `runtime/release.json`'s `api`, `get.sh`'s exit code 75 (blocked
+network). A change inside the VM must
 never need a host release; if it does, the logic is on the wrong side. Before adding a host CLI
 command or a host-side guest asset, check the phased plan: Phase 1 (MVP) is moving toward no host
 CLI and SSH-only access, not away from it.

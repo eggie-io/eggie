@@ -14,6 +14,70 @@ RUNTIME_DIR=/opt/eggie/runtime
 # Script-scoped, not local to main: the EXIT trap below runs after main
 # returns, once main's own locals are already out of scope.
 tmp=
+# The host tells "blocked network" from any other failure by this code; equal
+# to BOOTSTRAP_NETWORK_EXIT in host/core/constants.py.
+NETWORK_EXIT=75
+
+# site_problem <url>: "<what went wrong><tab><host>", or nothing when any HTTP
+# answer comes back.
+site_problem() {
+  local rc=0 problem status
+  # A dead resolver takes 10 s to say so; a shorter limit would hide it as "no answer".
+  status="$(curl -sS "$1" -o /dev/null --connect-timeout 12 --max-time 15 -w '%{http_code}' 2>/dev/null)" || rc=$?
+  # A slow line can time out after the site has answered.
+  if (( rc == 0 )) || [[ -n "$status" && "$status" != 000 ]]; then
+    return 0
+  fi
+  case "$rc" in
+    6) problem="name not found" ;;
+    7|28) problem="no answer" ;;
+    60) problem="certificate not trusted" ;;
+    *) problem="curl error $rc" ;;
+  esac
+  printf '%s\t%s\n' "$problem" "${1#*://}"
+}
+
+# unreachable_sites: the sites an install downloads from that do not answer,
+# on one line grouped by problem. Docker Hub's file host is left out: it changes,
+# and a retired name here would blame every failure on the network.
+unreachable_sites() {
+  command -v curl >/dev/null 2>&1 || return 0
+  local site mirrors=(http://archive.ubuntu.com http://security.ubuntu.com)
+  [[ "$(uname -m)" == x86_64 ]] || mirrors=(http://ports.ubuntu.com)
+  {
+    for site in https://github.com https://codeload.github.com \
+        https://raw.githubusercontent.com https://ghcr.io \
+        https://pkg-containers.githubusercontent.com https://registry-1.docker.io \
+        https://auth.docker.io https://download.docker.com https://cli.github.com \
+        https://deb.nodesource.com https://registry.npmjs.org "${mirrors[@]}"; do
+      site_problem "$site" &
+    done
+    wait
+  } | sort | awk -F '\t' '
+    $1 != problem { if (problem) printf " (%s); ", problem; problem = $1; printf "%s", $2; next }
+    { printf ", %s", $2 }
+    END { if (problem) printf " (%s)\n", problem }'
+}
+
+# Asked only after a failure: a wrong answer must never stop an install that
+# would have worked.
+on_exit() {
+  local rc=$? blocked
+  trap - EXIT
+  # tmp is set under the update lock; before that stack.next.yml is another run's.
+  if [[ -n "$tmp" ]]; then
+    rm -rf "$tmp"
+    rm -f /opt/eggie/stack.next.yml
+  fi
+  if (( rc )); then
+    blocked="$(unreachable_sites)" || blocked=""
+    if [[ -n "$blocked" ]]; then
+      echo "could not reach $blocked" >&2
+      rc=$NETWORK_EXIT
+    fi
+  fi
+  exit "$rc"
+}
 
 # release_api <repo> <tag>: the api number a release declares; empty when it
 # declares none (every release cut before release.json existed).
@@ -65,6 +129,7 @@ resolve_ref() {
 }
 
 main() {
+  trap on_exit EXIT
   export DEBIAN_FRONTEND=noninteractive
   local missing=() pkg
   for pkg in ca-certificates curl git; do
@@ -146,7 +211,6 @@ main() {
   echo "installing Eggie runtime $ref"
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "${tmp:-}"; rm -f /opt/eggie/stack.next.yml' EXIT
   if ! curl -fsSL "$REPO/archive/$ref.tar.gz" -o "$tmp/runtime.tar.gz"; then
     echo "could not download Eggie runtime $ref from $REPO" >&2
     exit 1

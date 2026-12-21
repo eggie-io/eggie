@@ -24,7 +24,7 @@ from host.client import ApiError, ApiUnavailableError
 from host.core.cloud.account import NotSignedIn
 from host.core.cloud.client import web_app_url
 from host.core.connect.flow import instance_alias
-from host.core.events import EventSender, error_code
+from host.core.events import EventSender, error_code, failure_reason
 from host.core.provider import ProviderError
 from host.core.status import probe
 from host.providers import claude_ssh, codex_app, ssh_alias
@@ -703,8 +703,9 @@ class DesktopApi:
                 learned = self._provider.take_setup_telemetry()
                 if isinstance(e, (InstallError, DeadEnd)):
                     step = e.step if isinstance(e, InstallError) else "preflight"
-                    self._events.send("env_setup_step_failed",
-                                      {"step": step, "error_code": error_code(e), **learned})
+                    self._events.send("env_setup_step_failed", {
+                        "step": step, "error_code": error_code(e),
+                        "reason": failure_reason(e, **who()), **learned})
                 elif not isinstance(e, RebootRequired):
                     self._report_crash("install", e)
                 return terminal_event(e)

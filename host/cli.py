@@ -516,8 +516,9 @@ def setup(resume: bool = typer.Option(False, "--resume"),
                                   log_path=log_file(root), events=events,
                                   link=open_link))
 
-    from host.core.events import error_code
+    from host.core.events import error_code, failure_reason
     from host.core.install import SetupRunning, setup_lock
+    from host.desktop.telemetry import who
 
     steps = build_steps()
     events = _events_factory()
@@ -550,6 +551,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
 
     def failed(step: str, e: Exception) -> None:
         events.send("env_setup_step_failed", {"step": step, "error_code": error_code(e),
+                                              "reason": failure_reason(e, **who()),
                                               **provider.take_setup_telemetry()})
 
     if resume:

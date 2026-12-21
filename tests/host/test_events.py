@@ -12,7 +12,9 @@ from host.core.events import (
     ERROR_CODES,
     EventSender,
     error_code,
+    error_place,
     events_base,
+    failure_reason,
     sanitize,
 )
 from host.core.install import InstallError
@@ -41,6 +43,19 @@ def test_sanitize_hides_other_absolute_paths_and_caps_length():
     assert "<path>" in out and len(out) <= 200
 
 
+def test_sanitize_hides_the_computer_name_on_its_own_and_without_its_domain():
+    # On WSL the guest's host name is the Windows computer name, often the person's.
+    out = sanitize("sudo: unable to resolve host ANAS-MACBOOK-PRO; ssh anas-macbook-pro.local",
+                   home="", user="", host="Anas-MacBook-Pro.local")
+    assert out == "sudo: unable to resolve host <computer>; ssh <computer>"
+
+
+def test_sanitize_leaves_only_text_json_can_carry():
+    # The service refuses a body with a lone surrogate, losing the whole event.
+    out = sanitize("cannot open caf\udcff", home="", user="")
+    assert out == "cannot open caf?"
+
+
 def test_sanitize_keeps_urls_intact():
     out = sanitize("cannot reach https://app.eggie.io/x", home="/home/u", user="u")
     assert "https://app.eggie.io/x" in out
@@ -59,6 +74,39 @@ def test_error_code_uses_the_install_errors_cause_and_hresult():
 
 def test_error_code_falls_back_to_the_class_name():
     assert error_code(KeyError("x")) == "KeyError"
+
+
+def _raise_in(module: str):
+    # A frozen app's file names hold the person's temp folder; only the module name may leave.
+    source = "import json\ndef install():\n    json.loads('{')\n"
+    namespace = {"__name__": module}
+    exec(compile(source, r"C:\Users\ana\AppData\Local\Temp\_MEI1\x.py", "exec"), namespace)
+    try:
+        namespace["install"]()
+    except ValueError as exc:
+        return exc
+    raise AssertionError("did not raise")
+
+
+def test_error_place_names_our_deepest_frame_not_a_path():
+    assert error_place(_raise_in("host.desktop.api")) == "host.desktop.api.install:3"
+
+
+def test_error_place_falls_back_to_the_deepest_frame_outside_our_code():
+    where = error_place(_raise_in("webview.util"))
+    assert where.startswith("json.decoder.")
+    assert re.fullmatch(r"[A-Za-z0-9_.<>:]{1,120}", where)
+
+
+def test_error_place_is_empty_for_an_error_never_raised():
+    assert error_place(OSError("x")) == ""
+
+
+def test_failure_reason_is_the_step_message_cleaned_of_who_and_where():
+    exc = InstallError("create_vm", r"wsl --import failed for C:\Users\ana\vm: "
+                                    "mail ana@x.io, see /opt/eggie/log, user ana")
+    reason = failure_reason(exc, home=r"C:\Users\ana", user="ana")
+    assert reason == "wsl --import failed for ~\\vm: mail <email>, see <path> user <user>"
 
 
 def test_source_run_sends_nothing_without_the_env_var():

@@ -13,8 +13,9 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 ## What is never sent
 
 - No name, email, account, IP address, cookie or machine id. The service does not store the IP.
-- No file paths or user names: error messages are cleaned first (home folder, user name, emails and
-  other absolute paths are replaced) and cut to 200 characters.
+- No file paths or user names: error messages and setup failure reasons are cleaned first (home
+  folder, user name, computer name, emails and other absolute paths are replaced) and cut to 200
+  characters.
 - Nothing from your projects, and nothing is written to disk besides a flag that the first launch
   was reported.
 
@@ -25,13 +26,21 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `app_first_launch` | none |
 | `app_launch` | `background`: launched hidden at login |
 | `env_setup_started` | none |
-| `env_setup_step_failed` | `step`, `error_code`; `wsl_update_attempts` (below) |
+| `env_setup_step_failed` | `step`, `error_code`, `reason` (below); `wsl_update_attempts` (below) |
 | `env_setup_succeeded` | `duration_sec`; `wsl_update_attempts` (below) |
 | `signup_screen_shown` | none (sent by the VM on behalf of the console) |
 | `signup_started` | `method`: `new` or `existing` (same) |
 | `signup_completed` | `method`: `new` or `existing`; the app's sign-in was approved |
 | `place_chosen` | `place`: `cloud` or `computer`, pressed on "Where should your projects live?" |
-| `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), and a cleaned `message` |
+| `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), a cleaned `message`, and `where` (below) |
+
+`reason` is the cleaned message the setup log shows for the failed step.
+
+`where` is the place in the app's code that raised the error, as
+`<module>.<function>:<line>` (for example `host.core.install.run_install:210`):
+the deepest frame in Eggie's own code, otherwise the deepest frame at all. It names modules,
+never files, so it holds no path from your computer. It is left out when the error has no
+traceback.
 
 `wsl_update_attempts` (Windows, 1–3) is how many tries `wsl --update` took; it is sent only when
 the update ran in that setup run. Setup retries it twice on its own, behind one permission prompt.

@@ -138,7 +138,8 @@ def test_failed_step_reports_its_name_and_code(tmp_path, events):
              Step("create_vm", _raises(ProviderError("vm_import_failed", "import failed")))]
     sent = _reporting(tmp_path, steps, events)
     assert [name for name, _ in sent] == ["env_setup_started", "env_setup_step_failed"]
-    assert sent[1][1] == {"step": "create_vm", "error_code": "vm_import_failed"}
+    assert sent[1][1] == {"step": "create_vm", "error_code": "vm_import_failed",
+                          "reason": "import failed"}
 
 
 def test_a_dead_end_reports_as_preflight_with_its_checks_code(tmp_path, events):
@@ -146,7 +147,22 @@ def test_a_dead_end_reports_as_preflight_with_its_checks_code(tmp_path, events):
         "CPU virtualization available", False, code="cpu_virtualization_off")])))]
     sent = _reporting(tmp_path, steps, events)
     assert sent[-1] == ("env_setup_step_failed",
-                        {"step": "preflight", "error_code": "cpu_virtualization_off"})
+                        {"step": "preflight", "error_code": "cpu_virtualization_off",
+                         "reason": "Turn on virtualization"})
+
+
+def test_a_failed_step_reason_leaves_without_user_name_home_path_or_email(tmp_path, events,
+                                                                        monkeypatch):
+    import host.desktop.api as api_mod
+
+    monkeypatch.setattr(api_mod, "who", lambda: {"home": r"C:\Users\ana", "user": "ana",
+                                                 "host": "ANA-PC"})
+    steps = [Step("create_vm", _raises(ProviderError(
+        "vm_import_failed", r"wsl --import failed for C:\Users\ana\vm by ana (ana@x.io) "
+                            r"on ana-pc, log in D:\eggie\log.txt")))]
+    reason = _reporting(tmp_path, steps, events)[-1][1]["reason"]
+    assert reason == ("wsl --import failed for ~\\vm by <user> (<email>) on <computer>, "
+                      "log in <path>")
 
 
 def test_reboot_reports_neither_failure_nor_success(tmp_path, events):
@@ -176,7 +192,8 @@ def test_a_failed_step_event_carries_what_the_provider_learned(tmp_path, events)
     sent = _reporting(tmp_path, steps, events,
                       provider=FakeProvider({"wsl_update_attempts": 1}))
     assert sent[-1] == ("env_setup_step_failed", {"step": "create_vm",
-                        "error_code": "vm_import_failed", "wsl_update_attempts": 1})
+                        "error_code": "vm_import_failed", "reason": "import failed",
+                        "wsl_update_attempts": 1})
 
 
 def test_show_me_how_opens_only_the_pages_the_app_knows(tmp_path):

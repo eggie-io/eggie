@@ -165,8 +165,8 @@ def test_install_guards_acl_on_the_package_before_using_setfacl():
 
 
 def test_projects_get_a_default_group_acl_after_the_sweep_and_before_the_api():
-    # The API runs under umask 022: without a default ACL, which replaces the
-    # umask for new entries, every folder it creates comes out 2755.
+    # Containers and agents create under umask 022: without a default ACL,
+    # which replaces the umask for new entries, their folders come out 2755.
     default = _index_of("setfacl -d -m g::rwx")
     assert "-type d" in _commands()[default], "only directories take a default ACL"
     # An import builds the tree in transfers/ and renames it into projects/.

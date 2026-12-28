@@ -99,9 +99,10 @@ mkdir -p /opt/eggie/projects /opt/eggie/transfers
 chgrp -R docker /opt/eggie
 chmod -R g+rwX /opt/eggie
 find /opt/eggie -type d -exec chmod g+s {} +
-# The API runs under umask 022, so what it creates in a project would come out
-# 2755 and shut the login accounts out. A default ACL replaces the umask for
-# new entries, whoever makes them: the API, a container, a coding agent.
+# A container or a coding agent creates under umask 022, so what one makes in
+# a project would come out 2755/644 and shut the others out. A default ACL
+# replaces the umask for new entries, whoever makes them. The API does not
+# lean on it for its own: it runs under umask 002 (eggie_api/__main__.py).
 # transfers/ too: a pushed project is unpacked there, then renamed into projects/.
 find /opt/eggie/projects /opt/eggie/transfers -type d -exec setfacl -d -m g::rwx {} +
 

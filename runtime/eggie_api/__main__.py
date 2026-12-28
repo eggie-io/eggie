@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import uvicorn
 
 from .config import ApiConfig
@@ -7,8 +9,16 @@ from .infra.migrate import SchemaTooNew
 from .rest.app import create_app
 from .wiring import build
 
+# Login accounts are never this process's uid: they reach what it creates in a
+# project through the docker group, so its own folders and files must come out
+# group-writable. install.sh's default ACL on the projects folder does the same
+# for everyone, but a machine that lost it left every project made in the
+# console 2755 and closed to the coding agent.
+UMASK = 0o002
+
 
 def main() -> None:
+    os.umask(UMASK)
     config = ApiConfig.from_env()
     try:
         services = build(config)

@@ -142,3 +142,17 @@ def test_web_links_still_reach_the_browser():
     open_ = web_links_only(lambda url, *args: opened.append((url, args)))
     open_("http://recipe-box.localhost:39080/", 2, True)
     assert opened == [("http://recipe-box.localhost:39080/", (2, True))]
+
+
+def test_a_method_from_a_base_class_is_public_too():
+    class Area:
+        def start_vm(self): ...
+        def _helper(self): ...
+
+    class Other:
+        def home(self): ...
+
+    class Whole(Area, Other):
+        pass
+
+    assert public_methods(Whole) == ["home", "start_vm"]

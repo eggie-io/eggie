@@ -14,8 +14,9 @@ the old tkinter wizard. `cli.setup` launches it. Tests: `tests/host/desktop/`.
 - `api/` — `DesktopApi`, the **only** object JavaScript can reach. A thin, fixed list of methods
   taking scalars; push every decision into `view.py`. One class per area of the app, one file each
   (`home`, `account`, `cloud`, `connect`, `install`, `vm`, `updates`, `report`, `settings`), joined
-  in `__init__.py`. The constructor and all state live in `base.py`. A new page-facing method goes
-  on the class of the area its screen belongs to; a method name may exist in one area only.
+  in `__init__.py`. The constructor and the state it sets up live in `base.py`. A new page-facing
+  method goes on the class of the area its screen belongs to; a method name may exist in one area
+  only.
 - `account` (`core/cloud/`) comes first: `screen_for()` starts from signed-in or not, then the
   account's kitchens, and nothing installs before sign-in. `vm_sign_in.py` signs the local VM in
   during install with one Approve click, through the VM's existing `/account` routes. Screens:

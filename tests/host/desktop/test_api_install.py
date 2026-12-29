@@ -177,6 +177,17 @@ def test_success_reports_whole_seconds(tmp_path, events):
     assert sent == [("env_setup_started", {}), ("env_setup_succeeded", {"duration_sec": 42})]
 
 
+def test_a_blocked_project_name_is_counted_once_after_a_good_setup(tmp_path, events, monkeypatch):
+    def refused(name):
+        raise OSError(11001, "getaddrinfo failed")
+
+    monkeypatch.setattr("host.core.local_name.socket.gethostbyname", refused)
+    sent = _reporting(tmp_path, [Step("preflight", lambda: None)], events)
+    assert [name for name, _ in sent] == ["env_setup_started", "env_setup_succeeded", "app_error"]
+    assert sent[-1][1]["error_code"] == "local_name_unresolved"
+    assert "getaddrinfo failed" in sent[-1][1]["message"]
+
+
 def test_the_ending_event_carries_what_the_provider_learned(tmp_path, events):
     times = iter([100.0, 142.7])
     sent = _reporting(tmp_path, [Step("preflight", lambda: None)], events,

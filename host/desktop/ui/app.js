@@ -314,13 +314,26 @@ ACTIONS['start-over'] = async () => { await api().reset_install(); refresh(); };
 ACTIONS['settings'] = async () => {
   const settings = await api().get_settings();
   show('settings', {
-    unavailable: settings.autostart_available ? '' : 'yes', error: '',
+    unavailable: settings.autostart_available ? '' : 'yes', error: '', address_error: '',
     signed_in: settings.signed_in, email: settings.email, vm_exists: settings.vm_exists,
     no_email: settings.signed_in && !settings.email,
   });
   const box = document.querySelector('[data-setting="autostart"]');
   box.checked = settings.autostart;
   box.disabled = !settings.autostart_available;
+  // Not awaited: the VM may take a while to answer, and the page is usable meanwhile.
+  if (settings.vm_exists) api().local_address().then(showLocalAddress);
+};
+
+function showLocalAddress(setting) {
+  const box = document.querySelector('[data-setting="local-address"]');
+  if (!box) return;
+  box.checked = setting.always;
+  box.disabled = !setting.available;
+  document.querySelector('[data-field="address_error"]').textContent = setting.error;
+}
+ACTIONS['toggle-local-address'] = async (node) => {
+  showLocalAddress(await api().set_local_address(node.checked));
 };
 
 function askSignOut(asking) {

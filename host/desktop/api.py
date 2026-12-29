@@ -34,7 +34,7 @@ from . import agents
 from .jobs import JobBusy, JobRegistry
 from .lifecycle import turn_on_autostart_once
 from .settings import AGENTS_DONE, Settings, done_flag
-from .telemetry import app_error, who
+from .telemetry import app_error, report_local_name, who
 from .vm_sign_in import sign_in_vm
 from .view import (REPORT_SCREENS, agent_cards, checkout_url, checkout_wait, cloud_card,
                    connect_targets, default_kitchen_name, from_price, home_view, local_card, local_repair,
@@ -725,6 +725,7 @@ class DesktopApi:
             self._events.send("env_setup_succeeded",
                               {"duration_sec": int(self._clock() - started),
                                **self._provider.take_setup_telemetry()})
+            report_local_name(self._events)
             try:
                 turn_on_autostart_once(
                     self._settings, available=self._autostart_exe is not None,
@@ -1005,6 +1006,23 @@ class DesktopApi:
         except Exception as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "error": ""}
+
+    def local_address(self) -> dict:
+        return self._local_address(lambda client: client.local_address())
+
+    def set_local_address(self, always: bool) -> dict:
+        return self._local_address(
+            lambda client: client.set_local_address("always" if always else "auto"))
+
+    def _local_address(self, call) -> dict:
+        try:
+            # Asked first: dialling a stopped VM would start it.
+            if not self._provider.running():
+                raise RuntimeError("Start Eggie on this computer to change this.")
+            view = call(self._client_factory(self._provider))
+        except Exception as e:
+            return {"available": False, "always": False, "error": str(e)}
+        return {"available": True, "always": view["mode"] == "always", "error": ""}
 
     def quit(self, force: bool) -> dict:
         if ((self.jobs.running() or self._setup_elsewhere())

@@ -284,6 +284,12 @@ class ApiClient:
     def account_sign_in(self) -> dict:
         return self._call("POST", "/account/sign-in")
 
+    def local_address(self) -> dict:
+        return self._instance_call("GET", "/local-address")
+
+    def set_local_address(self, mode: str) -> dict:
+        return self._instance_call("PUT", "/local-address", {"mode": mode})
+
     def instances(self) -> list[dict]:
         return self._instance_call("GET", "/instances").get("instances", [])
 

@@ -1,4 +1,6 @@
-from host.providers.wsl_checks import parse_wsl_version, preflight_checks
+import pytest
+
+from host.providers.wsl_checks import parse_vm_platform, parse_wsl_version, preflight_checks
 
 # Captured from a real `wsl --version` on Windows 11.
 REAL_WSL_VERSION = """WSL version: 2.3.26.0
@@ -21,6 +23,34 @@ def test_parses_a_real_wsl_version_banner():
 def test_returns_none_for_inbox_wsl_which_has_no_version_command():
     # Old in-box WSL prints usage text to stderr instead of a version.
     assert parse_wsl_version("Invalid command line option: --version") is None
+
+
+def test_parses_the_version_banner_of_a_windows_in_another_language():
+    # Read as missing, it would ask for administrator approval on every setup run.
+    assert parse_wsl_version("WSL-Version: 2.3.26.0\nKernelversion: 5.15.167.4-1") == (2, 3, 26, 0)
+    assert parse_wsl_version("WSL 版本： 2.3.26.0\n内核版本： 5.15.167.4-1") == (2, 3, 26, 0)
+
+
+@pytest.mark.parametrize("text, on", [
+    ("1\r\n1\r\n", True),       # a computer whose kitchen runs
+    ("0\r\n2\r\n", False),      # turned off
+    ("0\r\n1\r\n", False),      # turned on, Windows not restarted yet
+    ("1\r\n2\r\n", False),      # Hyper-V brings the service, not the platform
+    ("0\r\n", False),
+    ("1\r\n", None),             # the feature query was refused
+    ("", None),                   # PowerShell did not run
+])
+def test_the_virtual_machine_platform_is_off_only_when_windows_says_so(text, on):
+    assert parse_vm_platform(text) is on
+
+
+def test_a_missing_vm_platform_is_fixable_even_when_wsl_status_succeeds():
+    diag = preflight_checks(**{**HEALTHY, "vm_platform_on": False})
+    assert [c.remedy for c in diag.fixable] == ["enable_wsl_features"]
+
+
+def test_an_unreadable_vm_platform_does_not_hold_up_a_working_computer():
+    assert preflight_checks(**{**HEALTHY, "vm_platform_on": None}).ok is True
 
 
 def test_a_healthy_host_has_no_blocking_checks():

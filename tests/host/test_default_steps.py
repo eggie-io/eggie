@@ -6,7 +6,7 @@ list `eggie setup` actually runs.
 import pytest
 
 from host.core.images import Image
-from host.core.install import DeadEnd, InstallError, InstallState, default_steps, run_install
+from host.core.install import DeadEnd, InstallError, InstallState, RebootRequired, default_steps, run_install
 from host.core.provider import CheckResult, Diagnosis, Runtime
 
 IMAGE = Image("https://example.invalid/ubuntu-24.04.4-wsl-amd64.wsl", "0" * 64)
@@ -134,8 +134,7 @@ def test_the_proving_steps_run_again_on_a_re_run(tmp_path):
     ran.clear()
     events = run(build(provider, tmp_path), state, patch)
     assert ran == ["connect", "verify", "finish"], "verify must never be skipped"
-    assert [e.step for e in events if e.status == "skipped"] == \
-        ["preflight", "remediate", "reboot_gate"]
+    assert [e.step for e in events if e.status == "skipped"] == ["preflight"]
 
 
 def test_finish_names_the_install_location_and_the_next_command(tmp_path):
@@ -269,9 +268,25 @@ def test_a_vm_destroyed_outside_setup_is_rebuilt_on_a_re_run(tmp_path):
     assert provider.created, "a missing VM must be created, whatever the state file says"
     assert ran == ["fetch_image", "bootstrap"], \
         "the rootfs and the guest stack must be re-derived, not assumed"
-    assert [e.step for e in events if e.status == "skipped"] == \
-        ["preflight", "remediate", "reboot_gate"], \
+    assert [e.step for e in events if e.status == "skipped"] == ["preflight"], \
         "only facts about this computer may be remembered across runs"
+
+
+def test_windows_features_are_turned_on_again_when_an_earlier_run_already_did(tmp_path):
+    # Recorded as done, a feature that never came on failed every retry at
+    # creating the VM, with nothing left in setup that could turn it on.
+    class FeaturesOff(FakeProvider):
+        def apply_remedy(self, remedy, say):
+            self._reboot = True
+
+    state = InstallState(tmp_path / "state.json")
+    for name in ("preflight", "remediate", "reboot_gate"):
+        state.mark(name)
+    provider = FeaturesOff(exists=False, diagnosis=Diagnosis(
+        [CheckResult("features", False, "x", remedy="enable_wsl_features")]))
+    with pytest.raises(RebootRequired):
+        run(build(provider, tmp_path), state, {})
+    assert not provider.created
 
 
 def _bootstrap_and_restarts(monkeypatch, provider, tmp_path):

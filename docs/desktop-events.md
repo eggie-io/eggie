@@ -63,6 +63,7 @@ catalogued yet".
 | `macos_too_old` | preflight | macOS older than 13. |
 | `elevation_declined` | remediate, create_vm | The user dismissed the Windows administrator prompt (turning on WSL features, or forwarding a port). |
 | `wsl_features_failed` | remediate | `wsl --install --no-distribution` (turning on Virtual Machine Platform / WSL) failed. |
+| `wsl_features_still_off` | remediate | Turning the features on succeeded and Windows restarted, but Virtual Machine Platform is still off. |
 | `wsl_update_failed` | remediate | `wsl --update` (installing Store WSL) failed after up to three tries, or could not be run. |
 | `download_failed` | fetch_image, install_runtime | The Ubuntu image or the Lima download could not be fetched (network). |
 | `checksum_mismatch` | fetch_image, install_runtime | A download finished but its SHA-256 did not match. |

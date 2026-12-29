@@ -17,7 +17,8 @@ log = logging.getLogger(__name__)
 
 ERROR_CODES = frozenset({
     "windows_build_too_old", "cpu_virtualization_off", "low_disk_space", "macos_too_old",
-    "elevation_declined", "wsl_features_failed", "wsl_update_failed", "download_failed",
+    "elevation_declined", "wsl_features_failed", "wsl_features_still_off",
+    "wsl_update_failed", "download_failed",
     "checksum_mismatch", "lima_unsupported_cpu", "lima_archive_invalid", "lima_not_runnable",
     "lima_wrong_version", "rootfs_missing", "vm_import_failed", "vm_create_failed",
     "vm_configure_failed", "vm_start_failed", "vm_stop_failed", "vm_unresponsive",

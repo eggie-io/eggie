@@ -181,3 +181,86 @@ def test_requesting_with_nothing_newer_is_refused(d):
 def test_the_routes_are_console_only(env):
     assert console(env.app, env.client).get("/api/runtime/update").status_code == 200
     assert env.client.get("/runtime/update").status_code == 404
+
+
+# --- a VM installed from a branch: the dev channel --------------------------
+
+COMMIT = "0e1f2a3" + "b" * 33
+
+
+def on_dev(tmp_path, commit=COMMIT, digest="d", age=1_000):
+    d = Dirs(tmp_path, "dev\n")
+    d.install = lambda commit, digest="d", age=0: (
+        d.marker.with_name("runtime.build").write_text(f"dev {commit} sha256:{digest} sha256:{digest}\n"),
+        os.utime(d.marker.with_name("runtime.build"), (NOW - age, NOW - age)))
+    d.install(commit, digest, age)
+    return d
+
+
+def test_a_branch_is_shown_with_the_commit_it_was_built_from(tmp_path):
+    status = on_dev(tmp_path).service.status()
+    assert status["installed"].startswith("dev (0e1f2a3-")
+    assert status["available"] is None
+
+
+def test_a_branch_with_no_images_of_its_own_is_shown_by_name(tmp_path):
+    assert Dirs(tmp_path, "feature/x\n").service.status()["installed"] == "feature/x"
+
+
+def test_a_build_recorded_for_another_branch_is_not_shown(tmp_path):
+    d = on_dev(tmp_path)
+    d.marker.write_text("local\n")
+    assert d.service.status()["installed"] == "local"
+
+
+def test_a_branch_offered_its_own_name_has_a_newer_build_waiting(tmp_path):
+    d = on_dev(tmp_path)
+    d.available("dev")
+
+    assert d.service.status()["available"] == "dev (newer build)"
+    d.service.request()
+    assert (d.dir / "request").read_text() == "1"
+
+
+def test_a_build_installed_since_the_last_check_is_no_longer_offered(tmp_path):
+    # The boot update installs it without running the check again.
+    d = on_dev(tmp_path)
+    d.write("available.json", {"available": "dev", "checked_at": 1}, age=500)
+    d.install("c" * 40, age=100)
+
+    assert d.service.status()["available"] is None
+
+
+def test_a_branch_is_not_offered_another_branch_or_a_release(tmp_path):
+    d = on_dev(tmp_path)
+    for other in ("main", "runtime-v9.0.0"):
+        d.available(other)
+        assert d.service.status()["available"] is None
+    with pytest.raises(Conflict):
+        d.service.request()
+
+
+@pytest.mark.parametrize("before, after", [
+    ((COMMIT, "d"), ("c" * 40, "d")),
+    ((COMMIT, "d"), (COMMIT, "e")),  # the same commit built again
+    (("-", "d"), ("-", "e")),  # pushed by hand: only the digests move
+])
+def test_another_build_of_a_branch_reads_as_a_different_install(tmp_path, before, after):
+    # The name stays "dev"; the console compares `installed` to know it must reload.
+    d = on_dev(tmp_path, *before)
+    was = d.service.status()["installed"]
+    d.install(*after)
+
+    assert d.service.status()["installed"] != was
+
+
+def test_a_rolled_back_branch_update_reads_as_the_same_install_with_an_error(tmp_path):
+    # The rollback writes the marker again; the console must not take it for success.
+    d = on_dev(tmp_path)
+    was = d.service.status()["installed"]
+    d.write("request", "1", age=300)
+    d.stamp_marker(age=50)
+    d.run_status("failed", error="did not install", age=10)
+
+    status = d.service.status()
+    assert (status["installed"], status["state"], status["error"]) == (was, "failed", "did not install")

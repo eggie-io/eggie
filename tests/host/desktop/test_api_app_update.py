@@ -138,3 +138,39 @@ def test_the_update_quit_leaves_the_vm_running(tmp_path, monkeypatch):
     api.jobs.join(timeout=5)
     assert quits == [True]
     assert Provider.stops == 0
+
+
+def _asked(tmp_path, monkeypatch, *, env, candidate=""):
+    """What the window's own check asks app_update for."""
+    from host.core import app_update, constants
+
+    monkeypatch.setattr(constants, "APP_CANDIDATE", candidate)
+    monkeypatch.setattr(constants, "APP_FULL_VERSION",
+                        f"{constants.APP_VERSION}-{candidate}" if candidate else constants.APP_VERSION)
+    asked = {}
+    monkeypatch.setattr(app_update, "check", lambda **kw: asked.update(kw))
+    api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=lambda e: None,
+                     probe_fn=lambda p: Readiness(), env=env)
+    api.check_app_update()
+    return asked
+
+
+def test_a_public_app_asks_for_public_releases_only(tmp_path, monkeypatch):
+    from host.core import constants
+
+    asked = _asked(tmp_path, monkeypatch, env={})
+    assert asked["current"] == constants.APP_VERSION
+    assert asked["candidates"] is False
+
+
+def test_a_candidate_build_asks_for_candidates_under_its_full_name(tmp_path, monkeypatch):
+    from host.core import constants
+
+    asked = _asked(tmp_path, monkeypatch, env={}, candidate="rc.2")
+    assert asked["current"] == f"{constants.APP_VERSION}-rc.2"
+    assert asked["candidates"] is True
+
+
+def test_a_test_machine_can_ask_a_public_app_for_candidates(tmp_path, monkeypatch):
+    assert _asked(tmp_path, monkeypatch, env={"EGGIE_APP_CANDIDATES": "1"})["candidates"] is True
+    assert _asked(tmp_path, monkeypatch, env={"EGGIE_APP_CANDIDATES": "0"})["candidates"] is False

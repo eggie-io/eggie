@@ -94,6 +94,14 @@ In the WSL sandbox `/tmp/pytest-of-$USER` is root-owned, which breaks `tmp_path`
   one when you hit it, but first try to remove it in code or pin it with a test plus a comment
   where it runs; note only what neither can carry.
 
+## Branches
+
+`dev` is the default branch: every PR targets it. `main` only holds what is published and moves
+by a `dev` → `main` release merge (a merge commit, never a squash) or an urgent fix that is merged
+back into `dev`. Merging into `main` is not harmless: `runtime/install/get.sh` there is live for
+every installed app and VM. The flow, the dev channel and release candidates are in
+`docs/releasing.md` and `docs/development.md`.
+
 ## Commits
 
 PRs land as merge commits, and release notes (`cliff.toml`) take one line per merged PR from its

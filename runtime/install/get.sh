@@ -10,6 +10,8 @@ export GIT_TERMINAL_PROMPT=0
 
 REPO="${EGGIE_RUNTIME_REPO:-https://github.com/eggie-io/eggie}"
 MARKER=/opt/eggie/runtime.version
+# Which build of a branch is installed; absent for a release.
+BUILD=/opt/eggie/runtime.build
 RUNTIME_DIR=/opt/eggie/runtime
 # Script-scoped, not local to main: the EXIT trap below runs after main
 # returns, once main's own locals are already out of scope.
@@ -62,6 +64,23 @@ resolve_ref() {
   done <<<"$candidates"
   echo "no runtime-v* release in $repo speaks api $EGGIE_RUNTIME_API" >&2
   return 1
+}
+
+# fetch_runtime <ref or commit>: its runtime/ directory, into $tmp/runtime.
+fetch_runtime() {
+  rm -rf "$tmp/runtime"
+  if ! curl -fsSL "$REPO/archive/$1.tar.gz" -o "$tmp/runtime.tar.gz"; then
+    echo "could not download Eggie runtime $1 from $REPO" >&2
+    exit 1
+  fi
+  if ! tar -xzf "$tmp/runtime.tar.gz" -C "$tmp" --strip-components=1 --wildcards '*/runtime/' 2>/dev/null; then
+    echo "$1 of $REPO is not a readable archive or has no runtime/ directory" >&2
+    exit 1
+  fi
+  if [[ ! -f "$tmp/runtime/install/install.sh" ]]; then
+    echo "$1 of $REPO has no runtime/install/install.sh" >&2
+    exit 1
+  fi
 }
 
 main() {
@@ -132,7 +151,11 @@ main() {
   [[ "${EGGIE_RUNTIME_UPDATE:-}" == 1 ]] && update=1
   [[ -s "$MARKER" ]] && installed="$(cat "$MARKER")"
   ref="$(resolve_ref "$REPO" "$MARKER")"
-  if (( update )) && [[ "$ref" == "$installed" ]]; then
+  # A release never changes under its name. A branch does: an update that
+  # names the installed branch (boot-update.sh, once its images moved) installs
+  # it again.
+  if (( update )) && [[ "$ref" == "$installed" ]] \
+      && [[ -z "${EGGIE_RUNTIME_REF:-}" || "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Eggie runtime $ref is already installed"
     return 0
   fi
@@ -147,17 +170,32 @@ main() {
 
   tmp="$(mktemp -d)"
   trap 'rm -rf "${tmp:-}"; rm -f /opt/eggie/stack.next.yml' EXIT
-  if ! curl -fsSL "$REPO/archive/$ref.tar.gz" -o "$tmp/runtime.tar.gz"; then
-    echo "could not download Eggie runtime $ref from $REPO" >&2
-    exit 1
+  fetch_runtime "$ref"
+  # A branch that has images of its own is installed at the commit they were
+  # built from: its head may be ahead of them while CI is still building.
+  local build="" commit
+  if [[ ! "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ \
+        && "${EGGIE_IMAGE_VERSION:-$ref}" == "$ref" \
+        && -f "$tmp/runtime/install/lib/branch-images.sh" ]]; then
+    build="$(bash "$tmp/runtime/install/lib/branch-images.sh" build "$ref")" || exit 1
+    read -r _ commit _ <<<"$build" || true
+    if [[ "${commit:-}" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "the images of $ref were built from $commit"
+      fetch_runtime "$commit"
+    fi
   fi
-  if ! tar -xzf "$tmp/runtime.tar.gz" -C "$tmp" --strip-components=1 --wildcards '*/runtime/' 2>/dev/null; then
-    echo "$ref of $REPO is not a readable archive or has no runtime/ directory" >&2
-    exit 1
-  fi
-  if [[ ! -f "$tmp/runtime/install/install.sh" ]]; then
-    echo "$ref of $REPO has no runtime/install/install.sh" >&2
-    exit 1
+  # A named ref skips resolve_ref's API check. An update nobody watches must
+  # not move a VM to an API its host cannot talk to.
+  if (( update )) && [[ -n "${EGGIE_RUNTIME_REF:-}" && -n "${EGGIE_RUNTIME_API:-}" ]]; then
+    local api
+    api="$(cat "$tmp/runtime/release.json" 2>/dev/null | tr -d ' \n' \
+           | sed -n 's/.*"api":\([0-9][0-9]*\).*/\1/p')" || true
+    if [[ -z "$api" || ",$EGGIE_RUNTIME_API," != *",$api,"* ]]; then
+      echo "the newest $ref speaks API ${api:-unknown}, but this machine accepts $EGGIE_RUNTIME_API;" \
+           "staying on ${installed:-what is installed}. Update the Eggie app first, or on a server" \
+           "run the install command again" >&2
+      exit 1
+    fi
   fi
   printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
     "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
@@ -207,6 +245,15 @@ main() {
       fi
     fi
     exit "$rc"
+  fi
+  # After install.sh, never before: branch-images.sh takes this for the build
+  # that is installed, so a failed or interrupted update is tried again.
+  if [[ -n "$build" ]]; then
+    printf '%s\n' "$build" > "$BUILD.next"
+    chmod 644 "$BUILD.next"
+    mv "$BUILD.next" "$BUILD"
+  else
+    rm -f "$BUILD"
   fi
   rm -rf "$RUNTIME_DIR.prev" "$RUNTIME_DIR.prev.version"
 }

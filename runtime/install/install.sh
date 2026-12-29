@@ -26,8 +26,8 @@ if [[ -s /opt/eggie/site.env ]]; then
   SITE_STACK="-f $RUNTIME_DIR/stack.site.yml"
 fi
 SKILLS_CLI=skills@1.5.26
-# Unpinned on purpose: pinning a tag here is a value change, not a code change.
-# Until it is pinned, a box's skills are not identifiable from runtime.version.
+# The repository only. Which commit of it a release installs is frozen into
+# the release's api image and read in step 10 (lib/skills-source.sh).
 SKILLS_SOURCE="${EGGIE_SKILLS_SOURCE:-eggie-io/eggie-skills}"
 # Ubuntu 24.04's own nodejs is 18 and `npx skills` needs a newer one, so install from NodeSource.
 # The NodeSource repo below follows this major.
@@ -352,6 +352,14 @@ if [[ "$vm" == wsl ]]; then
 fi
 
 # 10. per account: docker group, agent instructions, ~/projects, skills.
+# A release installs the skills commit its api image names; an explicit
+# EGGIE_SKILLS_SOURCE is taken as given. skills.source says which it was.
+if [[ -z "${EGGIE_SKILLS_SOURCE:-}" ]]; then
+  SKILLS_SOURCE="$(bash "$INSTALL_DIR/lib/skills-source.sh" "$SKILLS_SOURCE" \
+    "${EGGIE_API_IMAGE:-ghcr.io/eggie-io/eggie-api:$IMAGE_VERSION}")"
+fi
+printf '%s\n' "$SKILLS_SOURCE" > /opt/eggie/skills.source
+chmod 644 /opt/eggie/skills.source
 if ! skill_agents="$(python3 "$INSTALL_DIR/lib/agents.py" --agents-dir "$RUNTIME_DIR/agents" skills)"; then
   echo "the coding-agent manifests in this runtime are damaged" >&2
   exit 1

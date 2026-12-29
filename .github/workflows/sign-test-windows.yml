@@ -1,6 +1,6 @@
 name: Windows signing test
 
-# Actions → Windows signing test → Run workflow, on main. Runs the Windows half
+# Actions → Windows signing test → Run workflow, on main or dev. Runs the Windows half
 # of Release app (SimplySign sign-in, signed build, signature check, sign-out)
 # and keeps the signed installer as a workflow artifact for a day. Nothing is
 # released, tagged or offered to installed apps. Use it after setting or
@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   sign-windows:
-    # The Certum secrets are in this environment, which allows main only:
-    # run from another branch, the job is refused before it starts.
+    # The Certum secrets are in this environment, which allows main and dev
+    # only: run from another branch, the job is refused before it starts.
     environment: release
     runs-on: windows-latest
     steps:

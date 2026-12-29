@@ -154,8 +154,11 @@ class DesktopApi:
 
     def _default_app_update(self):
         from host.core import app_update
-        return app_update.check(current=constants.APP_VERSION,
-                                asset_name=self._provider.installer_asset)
+        candidates = (app_update.is_candidate(constants.APP_FULL_VERSION)
+                      or self._env.get(app_update.CANDIDATES_ENV) == "1")
+        return app_update.check(current=constants.APP_FULL_VERSION,
+                                asset_name=self._provider.installer_asset,
+                                candidates=candidates)
 
     def _report_crash(self, kind: str, exc: BaseException) -> None:
         app_error(self._events, f"{kind}/{error_code(exc)}", exc, **who())
@@ -224,7 +227,7 @@ class DesktopApi:
             "kitchen_id": screen.message if screen.name == "connect" else "",
             "route": route,
             "state": state,
-            "app_version": constants.APP_VERSION,
+            "app_version": constants.APP_FULL_VERSION,
             "runtime_version": readiness.runtime_version or "",
             "problem": readiness.problem,
             # The install screen's notice explains why the window reopened
@@ -956,7 +959,7 @@ class DesktopApi:
     def check_app_update(self) -> dict:
         self._app_release = self._app_update_fn()
         return {"available": self._app_release.version if self._app_release else "",
-                "app_version": constants.APP_VERSION}
+                "app_version": constants.APP_FULL_VERSION}
 
     def start_app_update(self) -> dict:
         from host.core import download

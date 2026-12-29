@@ -1,0 +1,20 @@
+name: Release candidate
+
+# Actions → Release candidate → Run workflow, on dev (or on main for an urgent
+# fix of a published release). Nothing to type: the version is the one in
+# pyproject.toml and the candidate number is the next free one.
+# It builds what Release app builds, signed and notarized the same way, as
+# app-vX.Y.Z-rc.N marked pre-release. Only apps that are candidates themselves
+# (and test machines with EGGIE_APP_CANDIDATES=1) are offered it.
+on:
+  workflow_dispatch:
+
+jobs:
+  candidate:
+    uses: ./.github/workflows/release-app.yml
+    with:
+      candidate: true
+    # The called workflow can use at most this; its publish job creates the
+    # pre-release.
+    permissions:
+      contents: write

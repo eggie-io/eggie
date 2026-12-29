@@ -55,6 +55,14 @@ def test_a_failing_wsl_status_alone_does_not_ask_for_a_restart():
     assert diag.ok is True
 
 
+def test_windows_10_still_gets_the_wsl_feature_it_needs():
+    # There WSL's service refuses to work without its own feature, while
+    # `wsl --version` answers: only the failing --status tells.
+    diag = preflight_checks(**{**HEALTHY, "build": 19045, "wsl_features_enabled": False,
+                               "vm_platform_on": True})
+    assert [c.remedy for c in diag.fixable] == ["enable_wsl_features"]
+
+
 def test_an_unreadable_vm_platform_does_not_hold_up_a_working_computer():
     assert preflight_checks(**{**HEALTHY, "vm_platform_on": None}).ok is True
 

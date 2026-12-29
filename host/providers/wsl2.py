@@ -279,8 +279,7 @@ def _agent_apps(env, agent_id: str) -> list[Path]:
 
 def _said(result: Completed) -> str:
     # wsl.exe prints its warnings on stderr and the error itself on stdout, with
-    # its code last. The code also leads: events cut a long text, and take the
-    # first 0x… in it for the error's own.
+    # its code last. The code also leads, because events cut a long text.
     out = result.stdout.strip()
     code = re.search(r"\bWsl(?:/\w+)+", out)
     return "\n".join(filter(None, (code and code.group(0), result.stderr.strip(), out)))
@@ -583,8 +582,11 @@ class Wsl2Provider:
 
     def _enable_features(self, say) -> None:
         # Hyper-V without the platform can run a VM made earlier: nothing to fix.
-        if self.exists() and self.exec(["true"]).ok:
-            return
+        try:
+            if self.exists() and self.exec(["true"]).ok:
+                return
+        except VmUnresponsive:
+            pass
         turned_on = self._features_turned_on_at()
         if turned_on is not None:
             if turned_on >= self._boot_time():

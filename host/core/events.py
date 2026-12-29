@@ -34,7 +34,7 @@ _HRESULT = re.compile(r"0x[0-9a-fA-F]{8}")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 # Network shares, drive paths and POSIX absolute paths; "~", ":", "." and "/" and word chars
 # before "/" keep "~/x", "https://h/x" and "and/or" intact.
-_PATH = re.compile(r"\\\\\S+|\b[A-Za-z]:[\\/]\S*|(?<![\w~:./])/\S*")
+_PATH = re.compile(r"(?<![\w~:.\\])\\\\+[^\s\\/]+[\\/]\S*|\b[A-Za-z]:[\\/]\S*|(?<![\w~:./])/\S*")
 _MAX_MESSAGE = 200
 _MAX_PLACE = 120
 _CONTEXT_FIELDS = {

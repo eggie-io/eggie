@@ -7,6 +7,8 @@ from .wsl_encoding import decode_wsl
 
 MIN_BUILD = 19045
 MIN_FREE_GB = 10.0
+# From here on WSL works without its own Windows feature, on the platform alone.
+WINDOWS_11 = 22000
 
 
 def diagnose_wsl2(runner, wsl="wsl.exe") -> Diagnosis:
@@ -87,10 +89,10 @@ def preflight_checks(*, wsl_version_text: str, build: int,
         code=None if virt_ok else "cpu_virtualization_off"))
 
     wsl_ok = parse_wsl_version(wsl_version_text) is not None
-    # `wsl --status` also fails while WSL's service hangs or updates, so its
-    # word counts only when the platform and WSL are not both seen there.
-    features_ok = (vm_platform_on is not False
-                   and (wsl_features_enabled or bool(vm_platform_on and wsl_ok)))
+    # `wsl --status` also fails while WSL's service hangs or updates. On Windows
+    # 10 it is the only sign of WSL's own feature being off, so there it counts.
+    seen_on = bool(vm_platform_on and wsl_ok and build >= WINDOWS_11)
+    features_ok = vm_platform_on is not False and (wsl_features_enabled or seen_on)
     checks.append(CheckResult(
         "Windows virtualization features enabled", features_ok,
         None if features_ok else

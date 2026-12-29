@@ -48,6 +48,12 @@ def test_a_network_share_is_cleaned_like_any_path():
     assert out == "could not read <path> now"
 
 
+def test_a_file_error_under_the_home_folder_keeps_the_file_name():
+    # Python doubles the backslashes in a file error; that is not a network share.
+    error = FileNotFoundError(2, "No such file", "C:\\Users\\Ana\\Eggie\\cache\\ubuntu.wsl")
+    assert "ubuntu.wsl" in sanitize(str(error), home="C:\\Users\\Ana", user="Ana")
+
+
 def test_sanitize_hides_the_computer_name_on_its_own_and_without_its_domain():
     # On WSL the guest's host name is the Windows computer name, often the person's.
     out = sanitize("sudo: unable to resolve host ANAS-MACBOOK-PRO; ssh anas-macbook-pro.local",

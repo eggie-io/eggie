@@ -307,6 +307,17 @@ def test_a_vm_that_runs_without_the_platform_is_left_alone(tmp_path, boots, prom
     assert len(calls) == prompts and provider.reboot_required() is bool(prompts)
 
 
+def test_a_hung_vm_does_not_keep_the_features_off(tmp_path):
+    def runner(argv):
+        listing = "-l" in argv
+        return type("R", (), {
+            "returncode": 0 if listing else 1, "stdout": b"eggie-vm" if listing else b"",
+            "stderr": b"" if listing else b"Wsl/Service/CreateInstance/0x8007274c"})()
+    provider, calls = _features(tmp_path, booted_at=0, runner=runner)
+    _remedy(provider)
+    assert len(calls) == 1 and provider.reboot_required()
+
+
 def _dism_log(root, *lines):
     log = root / "Logs" / "DISM" / "dism.log"
     log.parent.mkdir(parents=True)

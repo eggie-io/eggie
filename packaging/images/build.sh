@@ -8,12 +8,14 @@
 #   packaging/images/build.sh --push --version 0.4.0       # amd64 + arm64, pushed to ghcr
 #   packaging/images/build.sh --push --version 0.4.0 --skills <eggie-skills commit>
 #                                                          # a release: its skills frozen
-#   packaging/images/build.sh --push --tag dev             # what EGGIE_RUNTIME_REF=dev runs
-#   packaging/images/build.sh --push --tag dev --revision <commit>
-#                                                          # the dev channel's build, from
-#                                                          # .github/workflows/dev-runtime.yml
-#   packaging/images/build.sh --push --tag dev --only web  # one of the pair; a VM only picks
+#   packaging/images/build.sh --push --tag try-x           # what EGGIE_RUNTIME_REF=try-x runs
+#   packaging/images/build.sh --push --tag try-x --only web  # one of the pair; a VM only picks
 #                                                          # the tag up once both carry it
+#   packaging/images/build.sh --push --tag dev --revision <commit>
+#                                                          # the dev channel's build. Only
+#                                                          # .github/workflows/dev-runtime.yml
+#                                                          # pushes `dev`: every VM on the
+#                                                          # channel follows that tag.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

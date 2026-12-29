@@ -49,7 +49,10 @@ Run the **Release runtime** workflow (`.github/workflows/release-runtime.yml`) o
 version: tests, `packaging/images/build.sh --push --version X.Y.Z` (amd64 + arm64), then the
 `runtime-vX.Y.Z` tag — **tag last**, because VMs install a tag the moment they see it
 (`tests/test_release_workflow.py`). Locally, `build.sh` without `--push` builds native-arch
-images; `--push --tag dev --only web` pushes a throwaway image to try in a VM.
+images; `--push --tag try-x --only web` pushes a throwaway image to try in a VM. Never push
+`dev` by hand: the **Dev runtime** workflow owns that tag, and every VM on the dev channel follows
+it (`docs/development.md`). The release also freezes the newest `eggie-skills` commit into the api
+image (`--skills`, label `io.eggie.skills`), which is the skills version that release installs.
 
 Preconditions for any shipped host to install anything: the repo is public; `install/get.sh` is on
 `main` (hosts fetch it from `main`, not a tag); at least one `runtime-v*` tag exists; both ghcr

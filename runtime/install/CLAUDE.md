@@ -2,11 +2,14 @@
 
 Run as root inside the VM (WSL, Lima, or a cloud VM). Tests: `tests/runtime/test_get_sh.py`,
 `test_install_shell.py`, `test_swap.py`, `test_install_agents.py`, `test_install_skills.py`, `test_agents_manifests.py`, `test_login_users.py`, `test_wsl_user.py`, `test_github_apply.py`, `test_agents_run.py`,
-`tests/runtime/test_boot_update.py`, `test_image_version.py`, `test_metadata_guard.py`, `test_snapshot_prep.py`, `test_claude_reaper.py`.
+`tests/runtime/test_boot_update.py`, `test_image_version.py`, `test_branch_images.py`, `test_skills_source.py`, `test_metadata_guard.py`, `test_snapshot_prep.py`, `test_claude_reaper.py`.
 
 ## `get.sh` is a live contract for every shipped host
 
 Hosts fetch it from **`main`**, not from a tag, so an edit here reaches every installed host at once.
+That is why work lands on `dev` first: a VM on the dev channel installs and updates with `dev`'s
+copy (a branch install records `raw/<branch>/runtime/install/get.sh` as its update source, a
+release `raw/main/...`), so a change is tried there before `main` serves it.
 Keep backward compatible: its env vars (`EGGIE_RUNTIME_REPO`, `EGGIE_RUNTIME_REF`,
 `EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
 persisted to `/opt/eggie/site.env`), `EGGIE_CLOUD_URL`/`EGGIE_WEB_URL` (site mode only, the creating service's
@@ -24,7 +27,9 @@ source a later update reads. The whole flow — install, repair and update alike
 ### Update mode (`EGGIE_RUNTIME_UPDATE=1`)
 
 A no-op when the resolved ref is already installed, or sorts below an installed `runtime-v*` tag
-(a failed `release.json` fetch must never cause a downgrade). Otherwise: stage the new tree and
+(a failed `release.json` fetch must never cause a downgrade). One exception: an explicit
+`EGGIE_RUNTIME_REF` naming the installed **branch** installs it again, because a branch moves
+under its name (`boot-update.sh` asks for this once the branch's images changed). Otherwise: stage the new tree and
 `docker compose ... pull` its images before touching anything installed (with `EGGIE_VERSION`
 set to the new release's, since `.env` still names the installed one); on success, move
 `/opt/eggie/runtime` to `/opt/eggie/runtime.prev` and swap the new tree in; if `install.sh`
@@ -40,10 +45,23 @@ the marker is missing, so the next boot does this and then updates again.
 
 The unit `install.sh` installs and **enables but never starts** — it only ever runs at the
 VM's own boot. It is `Type=exec`, not oneshot, so boot never waits for the update, and it has no
-`Wants=network-online.target` (that pulls in `systemd-networkd-wait-online`, which stalls under WSL). It skips a VM installed from a ref that isn't a `runtime-vN.N.N` tag (a pinned
-branch), reads the accepted API from `/opt/eggie/host.json` (falling back to the installed
+`Wants=network-online.target` (that pulls in `systemd-networkd-wait-online`, which stalls under WSL). A VM installed from a ref that isn't a `runtime-vN.N.N` tag (a pinned
+branch) is never moved to a release; it is reinstalled from its own branch when
+`lib/branch-images.sh` says `changed` (below). For a release it reads the accepted API from `/opt/eggie/host.json` (falling back to the installed
 release's own `api` when the host never wrote one), retries fetching `get.sh` a few times in case
 the network comes up after the unit starts, then runs it with `EGGIE_RUNTIME_UPDATE=1`.
+
+### `lib/branch-images.sh`: the dev channel
+
+`branch-images.sh <installed ref> [env file]` answers for a branch install: `changed` when ghcr
+serves `eggie-api:<ref>` or `eggie-web:<ref>` under a digest the local image does not have, `same`
+otherwise, nothing when `.env`'s `EGGIE_VERSION` is not the ref (the VM runs a release's images and
+has nothing to follow), non-zero when ghcr could not say. `boot-update.sh` reinstalls on
+`changed`; `update-check.sh` writes the branch's own name to `available.json`, which the API shows
+as `<branch> (newer build)`. Digests, not commits: `dev-runtime.yml` builds with `--revision`, so
+every build has its own digest and a VM never moves before its images exist. Not run on a real VM
+yet: that `docker image inspect`'s `RepoDigests` holds the digest ghcr's `HEAD` returns for a
+multi-arch tag is the assumption to check first if a dev VM updates on every boot.
 
 ### `lib/metadata-guard.sh` + `systemd/eggie-metadata-guard.service`
 
@@ -68,7 +86,7 @@ has its own; not fatal; existing swap or `/swapfile` of any size is never touche
 docker GID and the image version (`lib/image-version.sh`: a `runtime-vX.Y.Z` ref runs `X.Y.Z`;
 any other ref runs `EGGIE_IMAGE_VERSION` when set, else the images ghcr holds under the ref's own
 name when both `eggie-api` and `eggie-web` have one — so `EGGIE_RUNTIME_REF=dev` runs the `dev`
-images `build.sh --push --tag dev` pushed — else the newest release's; a private package reads as
+images the **Dev runtime** workflow pushed — else the newest release's; a private package reads as
 absent, and ghcr not answering at all is a failure, not a silent release) into `.env` for `stack.yml` → token (only if absent) → the compose stack
 (always pulls, except under `EGGIE_SKIP_PULL=1`, which only `scripts/dev.sh --full` sets after building the images in the VM; recreates the api on a new token or repair) → git, gh, bubblewrap (Codex's command sandbox) and, where the kernel has the switch, `/etc/sysctl.d/60-eggie-userns.conf` allowing unprivileged user namespaces (Ubuntu 24.04 blocks bwrap otherwise; see `docs/security.md`) → Node ≥ 24 from NodeSource →
 `/usr/local/bin/eggie` (built from `cli/eggie_cli/` with `zipapp`) → the system-wide instruction files the agent manifests name (`lib/agents.py instructions --system`) → `/etc/profile.d/eggie-cwd.sh` (interactive login shells in `$HOME` open in `~/projects`) → on WSL only, `lib/wsl-user.sh`: the `eggie` account (uid ≥ 1001, passwordless sudo) and `[user] default=eggie` in `/etc/wsl.conf`, so Claude Code is not run as root; then `lib/wsl-conf.py` enforces `[automount] enabled=false` and `[interop] appendWindowsPath=false` (no Windows drives, no Windows `PATH`), rewriting those keys every run and leaving every other line alone → per account (root + `lib/login-users.sh`):
@@ -77,8 +95,10 @@ each manifest's per-account instruction block and the `~/projects` link (`lib/in
 via `lib/install-skills.sh`, which retries up to three times, removing that user's `~/.npm/_npx`
 in between (a failed download leaves a half-installed package there that npx reuses as is;
 `npm cache clean` does not help;
-`SKILLS_SOURCE` defaults to `eggie-io/eggie-skills`, unpinned on purpose;
-`EGGIE_SKILLS_SOURCE` overrides) → the VM kind (`wsl`/`lima`/`other`) and first login user into
+`SKILLS_SOURCE` is `eggie-io/eggie-skills`, plus `#<commit>` when the api image carries the label
+`io.eggie.skills` (`lib/skills-source.sh`: a release's frozen skills; a branch's images and local
+builds have no label and install the newest); the source used is written to `/opt/eggie/skills.source`;
+`EGGIE_SKILLS_SOURCE` overrides and is taken as given) → the VM kind (`wsl`/`lima`/`other`) and first login user into
 `/opt/eggie/connect.json` (read by `GET /connect`) → **`runtime.version` last**, so a failed
 install never looks installed. Re-running is safe; the comments in the script explain each guard —
 read them before reordering.

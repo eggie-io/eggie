@@ -164,6 +164,11 @@ def test_install_guards_acl_on_the_package_before_using_setfacl():
     assert any("apt-get install -y acl" in l for l in _commands())
 
 
+def test_programs_in_the_vm_can_open_localhost_names():
+    # curl resolves *.localhost itself; Python and Node ask the system.
+    assert any("apt-get install -y libnss-myhostname" in l for l in _commands())
+
+
 def test_projects_get_a_default_group_acl_after_the_sweep_and_before_the_api():
     # The API runs under umask 022: without a default ACL, which replaces the
     # umask for new entries, every folder it creates comes out 2755.

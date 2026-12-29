@@ -214,3 +214,12 @@ def test_a_wsl_error_ending_the_login_is_the_reason_given():
     probe = codex_remote.sign_in(SSH, popen=lambda a: proc, open_url=lambda u: None,
                                  port_free=lambda p: True)
     assert probe == codex_remote.Probe(False, "Error code: Wsl/Service/0x800705b4")
+
+
+def test_a_link_in_a_wsl_warning_is_not_the_sign_in_link():
+    warning = "wsl: See https://aka.ms/wslinfo\r\n".encode("utf-16-le").decode()
+    proc = FakeProc([warning, "https://auth.openai.com/x\n", None])
+    opened = []
+    assert codex_remote.sign_in(SSH, popen=lambda a: proc, open_url=opened.append,
+                                port_free=lambda p: True).ok
+    assert opened == ["https://auth.openai.com/x"]

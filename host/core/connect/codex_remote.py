@@ -167,10 +167,10 @@ def _await_login(proc, open_url, timeout: float, url_timeout: float, cancelled) 
             continue
         if line is None:
             break
-        # wsl.exe's own errors are UTF-16, read here as UTF-8: a NUL after every letter.
-        line = _ANSI.sub("", line.replace("\x00", "")).strip()
-        if line:
-            last = line
+        line = _ANSI.sub("", line)
+        # wsl.exe's own messages are UTF-16, read here as UTF-8: a NUL after every
+        # letter. Only for `last`: a link in one must not pass for the sign-in link.
+        last = line.replace("\x00", "").strip() or last
         found = _URL.search(line)
         if found:
             url = found.group(0).rstrip(".,)")

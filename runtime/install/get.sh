@@ -132,7 +132,11 @@ main() {
   [[ "${EGGIE_RUNTIME_UPDATE:-}" == 1 ]] && update=1
   [[ -s "$MARKER" ]] && installed="$(cat "$MARKER")"
   ref="$(resolve_ref "$REPO" "$MARKER")"
-  if (( update )) && [[ "$ref" == "$installed" ]]; then
+  # A release never changes under its name. A branch does: an update that
+  # names the installed branch (boot-update.sh, once its images moved) installs
+  # it again.
+  if (( update )) && [[ "$ref" == "$installed" ]] \
+      && [[ -z "${EGGIE_RUNTIME_REF:-}" || "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Eggie runtime $ref is already installed"
     return 0
   fi
@@ -159,8 +163,12 @@ main() {
     echo "$ref of $REPO has no runtime/install/install.sh" >&2
     exit 1
   fi
+  # Where later updates fetch this script. A branch (the dev channel) updates
+  # with its own copy, so a change to get.sh is tried there before main has it.
+  local source_ref=main
+  [[ "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || source_ref="$ref"
   printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
-    "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
+    "${EGGIE_RUNTIME_URL:-$REPO/raw/$source_ref/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
 
   # Next to /opt/eggie/.env so compose reads the docker GID the stack needs.
   # .env still names the installed release's images, so the new release's

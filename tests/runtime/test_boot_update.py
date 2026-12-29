@@ -3,8 +3,11 @@ import os
 import subprocess
 from pathlib import Path
 
+from tests.runtime.test_branch_images import BOTH_NEW, BOTH_OLD, ghcr_and_docker
+
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = ROOT / "runtime" / "install" / "lib" / "boot-update.sh"
+BRANCH_IMAGES = BOOT.parent / "branch-images.sh"
 
 
 def _root(tmp_path, *, host_json=None, release='{"api": 1}', installed="runtime-v0.1.0"):
@@ -55,17 +58,20 @@ def test_nothing_to_go_on_is_a_failure_not_an_empty_list(tmp_path):
     assert result.stdout.strip() == ""
 
 
-def _run(tmp_path, *, installed="runtime-v0.1.0", prev_version=None):
+def _run(tmp_path, *, installed="runtime-v0.1.0", prev_version=None, running=None, **ghcr):
     root = _root(tmp_path, host_json='{"supported_api": [1]}', installed=installed)
     if prev_version:
         (root / "runtime.prev.version").write_text(prev_version + "\n")
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    curl = bin_dir / "curl"
+    if running:
+        (root / ".env").write_text(f"EGGIE_VERSION={running}\n")
     # The fetched "get.sh" reports what it was handed.
-    curl.write_text("#!/bin/sh\necho 'echo \"url=$EGGIE_RUNTIME_URL api=$EGGIE_RUNTIME_API "
-                    "update=$EGGIE_RUNTIME_UPDATE repo=$EGGIE_RUNTIME_REPO ref=$EGGIE_RUNTIME_REF\"'\n")
-    curl.chmod(0o755)
+    get_sh = ("echo 'echo \"url=$EGGIE_RUNTIME_URL api=$EGGIE_RUNTIME_API "
+              "update=$EGGIE_RUNTIME_UPDATE repo=$EGGIE_RUNTIME_REPO ref=$EGGIE_RUNTIME_REF\"'")
+    bin_dir, docker = ghcr_and_docker(tmp_path, other_urls=get_sh, **ghcr)
+    lib = root / "runtime" / "install" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "branch-images.sh").write_text(
+        BRANCH_IMAGES.read_text().replace("/usr/bin/docker", str(docker)))
     script = BOOT.read_text().replace("/opt/eggie", str(root))
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
            "EGGIE_RUNTIME_REF": "leaked"}
@@ -80,8 +86,32 @@ def test_the_update_runs_get_sh_in_update_mode_from_the_recorded_source(tmp_path
 
 
 def test_a_vm_installed_from_a_branch_is_left_alone(tmp_path):
-    result = _run(tmp_path, installed="feature/x")
+    # It runs a release's images: the branch has none of its own to follow.
+    result = _run(tmp_path, installed="feature/x", running="0.1.0")
     assert result.returncode == 0
+    assert "update=1" not in result.stdout
+    assert not (tmp_path / "curl.log").exists()
+
+
+def test_a_branch_whose_images_moved_is_installed_again_by_name(tmp_path):
+    # The dev channel: get.sh is told the branch, or it would move to a release.
+    result = _run(tmp_path, installed="dev", running="dev", remote=BOTH_NEW, local=BOTH_OLD)
+    assert result.returncode == 0, result.stderr
+    assert ("url=https://example.invalid/get.sh api=1 update=1 "
+            "repo=https://example.invalid/repo ref=dev") in result.stdout
+
+
+def test_a_branch_whose_images_are_current_is_left_alone(tmp_path):
+    result = _run(tmp_path, installed="dev", running="dev", remote=BOTH_NEW, local=BOTH_NEW)
+    assert result.returncode == 0, result.stderr
+    assert "update=1" not in result.stdout
+    assert "images are current" in result.stdout
+
+
+def test_a_branch_is_left_alone_when_ghcr_cannot_say(tmp_path):
+    result = _run(tmp_path, installed="dev", running="dev", remote=BOTH_NEW, local=BOTH_OLD,
+                  offline=True)
+    assert result.returncode != 0
     assert "update=1" not in result.stdout
 
 

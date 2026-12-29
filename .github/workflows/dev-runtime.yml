@@ -1,0 +1,53 @@
+name: Dev runtime
+
+# Every merge into dev that touches the runtime: eggie-api and eggie-web are
+# built from it and pushed to ghcr as :dev. That tag is the dev channel. A VM
+# installed with EGGIE_RUNTIME_REF=dev runs it and moves to each new build by
+# itself (runtime/install/lib/branch-images.sh; docs/development.md, "The dev
+# channel"). Nothing a user has ever looks at :dev: their VMs install
+# runtime-vX.Y.Z tags only.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "runtime/**"
+      - "packaging/images/**"
+      # The web image's build context.
+      - "tests/fixtures/**"
+      - ".github/workflows/dev-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# One at a time, and never cut short: a build stopped between the two pushes
+# leaves the pair half new.
+concurrency:
+  group: dev-runtime
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Only from dev
+        if: github.ref != 'refs/heads/dev'
+        run: |
+          echo "The dev channel is built from dev, not ${GITHUB_REF}." >&2
+          exit 1
+
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # --revision gives each build its own digest, which is what a VM on the
+      # channel compares: a commit that only changes the install scripts must
+      # move it too.
+      - name: Build and push the images
+        run: packaging/images/build.sh --push --tag dev --revision "$GITHUB_SHA"

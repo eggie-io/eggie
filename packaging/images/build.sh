@@ -7,6 +7,9 @@
 #   packaging/images/build.sh                              # native arch, loaded into local docker
 #   packaging/images/build.sh --push --version 0.4.0       # amd64 + arm64, pushed to ghcr
 #   packaging/images/build.sh --push --tag dev             # what EGGIE_RUNTIME_REF=dev runs
+#   packaging/images/build.sh --push --tag dev --revision <commit>
+#                                                          # the dev channel's build, from
+#                                                          # .github/workflows/dev-runtime.yml
 #   packaging/images/build.sh --push --tag dev --only web  # one of the pair; a VM only picks
 #                                                          # the tag up once both carry it
 set -euo pipefail
@@ -16,7 +19,7 @@ registry="ghcr.io/eggie-io"
 platforms="linux/amd64,linux/arm64"
 
 usage() {
-  echo "usage: $0 [--push] [--version X.Y.Z] [--tag <tag>] [--only api|web]" >&2
+  echo "usage: $0 [--push] [--version X.Y.Z] [--tag <tag>] [--revision <commit>] [--only api|web]" >&2
   exit 2
 }
 
@@ -24,11 +27,13 @@ push=0
 version=""
 tag=""
 only=""
+revision=""
 while (( $# )); do
   case "$1" in
     --push) push=1 ;;
     --version) version="${2:?--version needs a value}"; shift ;;
     --tag) tag="${2:?--tag needs a value}"; shift ;;
+    --revision) revision="${2:?--revision needs a commit}"; shift ;;
     --only)
       only="${2:?--only needs api or web}"; shift
       [[ "$only" == api || "$only" == web ]] || usage
@@ -56,7 +61,15 @@ build() {
   local name=$1 context=$2
   shift 2
   local image="$registry/$name:$tag"
-  local args=("$@" -t "$image" "$context")
+  local args=("$@" -t "$image")
+  # The commit as a label gives every build its own digest, even one whose
+  # layers did not change. A VM on a branch compares digests to see that the
+  # branch moved (runtime/install/lib/branch-images.sh), and what moved may
+  # be the install scripts, which are in no image.
+  if [[ -n "$revision" ]]; then
+    args+=(--label "org.opencontainers.image.revision=$revision")
+  fi
+  args+=("$context")
   echo "==> $image"
   if (( push )); then
     # --push, not --load: the local image store cannot hold a multi-arch image.

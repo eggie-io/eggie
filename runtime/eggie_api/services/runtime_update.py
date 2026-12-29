@@ -42,11 +42,21 @@ class RuntimeUpdate:
         self._lock = threading.Lock()
 
     def status(self) -> dict:
+        state, error = self._state()
+        branch = self._branch()
+        if branch:
+            # A VM installed from a branch (the dev channel) follows that
+            # branch's images. The name never changes, so the build time tells
+            # one install from the next: the console reloads when it moves.
+            built = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(self._mtime(self._marker)))
+            offered = self._json(self._dir / "available.json").get("available") == branch
+            return {"installed": f"{branch} ({built})",
+                    "available": f"{branch} (newer build)" if offered else None,
+                    "state": state, "error": error}
         installed = self._installed()
         available = self._available()
         if installed is None or available is None or available <= installed:
             available = None
-        state, error = self._state()
         return {"installed": _show(installed), "available": _show(available),
                 "state": state, "error": error}
 
@@ -69,6 +79,14 @@ class RuntimeUpdate:
             return _parse(self._marker.read_text().strip())
         except OSError:
             return None
+
+    def _branch(self) -> str:
+        """The installed ref when it is not a release, else ""."""
+        try:
+            ref = self._marker.read_text().strip()
+        except OSError:
+            return ""
+        return "" if _parse(ref) else ref[:80]
 
     def _available(self) -> tuple[int, int, int] | None:
         data = self._json(self._dir / "available.json")

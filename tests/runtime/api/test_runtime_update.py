@@ -181,3 +181,40 @@ def test_requesting_with_nothing_newer_is_refused(d):
 def test_the_routes_are_console_only(env):
     assert console(env.app, env.client).get("/api/runtime/update").status_code == 200
     assert env.client.get("/runtime/update").status_code == 404
+
+
+# --- a VM installed from a branch: the dev channel --------------------------
+
+def test_a_branch_is_shown_with_when_it_was_installed(tmp_path):
+    d = Dirs(tmp_path, "dev\n")
+
+    status = d.service.status()
+    assert status["installed"].startswith("dev (") and status["installed"].endswith(" UTC)")
+    assert status["available"] is None
+
+
+def test_a_branch_offered_its_own_name_has_a_newer_build_waiting(tmp_path):
+    d = Dirs(tmp_path, "dev\n")
+    d.available("dev")
+
+    assert d.service.status()["available"] == "dev (newer build)"
+    d.service.request()
+    assert (d.dir / "request").read_text() == "1"
+
+
+def test_a_branch_is_not_offered_another_branch_or_a_release(tmp_path):
+    d = Dirs(tmp_path, "dev\n")
+    for other in ("main", "runtime-v9.0.0"):
+        d.available(other)
+        assert d.service.status()["available"] is None
+    with pytest.raises(Conflict):
+        d.service.request()
+
+
+def test_a_branch_installed_again_reads_as_a_different_install(tmp_path):
+    # The name stays "dev"; the console compares `installed` to know it must reload.
+    d = Dirs(tmp_path, "dev\n")
+    before = d.service.status()["installed"]
+    d.stamp_marker(age=0)
+
+    assert d.service.status()["installed"] != before

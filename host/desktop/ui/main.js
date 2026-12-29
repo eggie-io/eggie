@@ -50,7 +50,9 @@ async function refresh() {
   }
 }
 
-const screensLoaded = loadTemplates().then(() => {
+const screensLoaded = loadTemplates();
+// Not part of what start() waits for: a handler that throws must not stop the first screen.
+screensLoaded.then(() => {
   const { early } = window.eggie;
   window.eggie.early = null;
   early.forEach((event) => window.eggie.on(event));

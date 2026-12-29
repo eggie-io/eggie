@@ -27,4 +27,5 @@ button[aria-busy="true"] > .ic, button[aria-busy="true"] .acard-go {
   border-color:currentColor; border-right-color:transparent;
 }
 button[aria-busy="true"]:disabled { opacity:1; }
+.tiles button[aria-busy="true"] { cursor:progress; }
 .tiles button[aria-busy="true"]::after { margin-left:auto; }

@@ -1,3 +1,4 @@
+import io
 import queue
 import subprocess
 
@@ -203,3 +204,13 @@ def test_cancel_while_waiting_for_the_browser_kills_the_tunnel():
                                  port_free=lambda p: True, cancelled=lambda: bool(opened))
     assert probe == codex_remote.Probe(False, "Cancelled")
     assert proc.killed
+
+
+def test_a_wsl_error_ending_the_login_is_the_reason_given():
+    said = ("The operation timed out.\r\n"
+            "Error code: Wsl/Service/0x800705b4\r\n").encode("utf-16-le")
+    read_as_popen_does = io.TextIOWrapper(io.BytesIO(said), encoding="utf-8", errors="replace")
+    proc = FakeProc([*read_as_popen_does, None], returncode=1)
+    probe = codex_remote.sign_in(SSH, popen=lambda a: proc, open_url=lambda u: None,
+                                 port_free=lambda p: True)
+    assert probe == codex_remote.Probe(False, "Error code: Wsl/Service/0x800705b4")

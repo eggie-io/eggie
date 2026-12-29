@@ -19,7 +19,7 @@ from ..core.provider import (Access, AccessField, Completed, Diagnosis, Provider
                              VmUnresponsive)
 from . import codex_app, codex_trust, registry
 from .desktop_win import gui_exe
-from .wsl_encoding import decode_wsl
+from .wsl_encoding import decode_passthrough, decode_wsl
 from .wsl_checks import diagnose_wsl2, preflight_checks
 
 log = logging.getLogger(__name__)
@@ -279,8 +279,7 @@ class Wsl2Provider:
     def _answered(self, result: Completed) -> Completed:
         if result.ok:
             return result
-        # exec() decodes as UTF-8, but wsl.exe's own errors may be UTF-16LE.
-        detail = (result.stderr or result.stdout).replace("\x00", "").strip()
+        detail = (result.stderr or result.stdout).strip()
         if _HUNG_CODE in detail:
             raise VmUnresponsive(
                 f"the virtual machine '{self.distro}' is not answering: {detail}")
@@ -389,11 +388,10 @@ class Wsl2Provider:
         # which has no drive mounts to map it to: it warns, then falls back.
         base += ["--cd", "~", "--", *argv]
         p = self._run(base)
-        # command passthrough is UTF-8
         return self._answered(
             Completed(p.returncode,
-                      p.stdout.decode("utf-8", "replace").strip("\n"),
-                      p.stderr.decode("utf-8", "replace").strip("\n")))
+                      decode_passthrough(p.stdout).strip("\n"),
+                      decode_passthrough(p.stderr).strip("\n")))
 
     def recover(self, *, everything: bool = False) -> None:
         # --terminate touches only this distro; a hang in the utility VM that

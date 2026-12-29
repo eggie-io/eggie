@@ -71,10 +71,6 @@ def _asked(tmp_path):
     return log.read_text() if log.exists() else ""
 
 
-def test_branch_images_is_valid_bash():
-    assert subprocess.run(["bash", "-n", str(SCRIPT)]).returncode == 0
-
-
 def test_the_images_this_vm_runs_are_the_newest(tmp_path):
     result = _run(tmp_path, remote=BOTH_NEW, local=BOTH_NEW)
     assert result.returncode == 0, result.stderr

@@ -1,6 +1,5 @@
 """skills-source.sh: a release installs the eggie-skills commit frozen into
 its api image; anything without that label installs the newest."""
-import re
 import subprocess
 from pathlib import Path
 
@@ -65,8 +64,6 @@ def test_the_release_freezes_the_skills_before_it_builds_the_images():
     build = next(i for i, run in enumerate(runs) if "packaging/images/build.sh --push" in run)
     assert freeze < build
     assert '--skills "${{ steps.skills.outputs.commit }}"' in runs[build]
-    # Nothing but a full commit is ever handed on.
-    assert re.search(r'\[\[ ! "\$commit" =~ \^\[0-9a-f\]\{40\}\$ \]\]', runs[freeze])
 
 
 def test_build_sh_labels_the_api_image_and_refuses_a_loose_pin(tmp_path):

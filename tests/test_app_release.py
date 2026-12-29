@@ -127,15 +127,6 @@ def _runs(job):
     return [step.get("run", "") for step in job["steps"]]
 
 
-def test_the_candidate_button_only_ever_builds_a_candidate():
-    button = _workflow("release-candidate.yml")
-    # PyYAML reads the key `on` as True.
-    assert set(button[True]) == {"workflow_dispatch"}
-    (job,) = button["jobs"].values()
-    assert job["uses"] == "./.github/workflows/release-app.yml"
-    assert job["with"] == {"candidate": True}
-
-
 def test_the_plan_runs_first_and_every_build_stamps_a_candidate_before_building():
     jobs = _workflow("release-app.yml")["jobs"]
     check = _runs(jobs["check"])

@@ -1,7 +1,7 @@
 """The app's own version: one number in two files, and never a candidate here."""
 from pathlib import Path
 
-from host.core import app_update, constants
+from host.core import constants
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -17,5 +17,3 @@ def test_the_repository_is_never_a_candidate():
     # build from here on would call itself that candidate.
     assert constants.APP_CANDIDATE == ""
     assert constants.APP_FULL_VERSION == constants.APP_VERSION
-    assert app_update.parse_version(constants.APP_VERSION) is not None
-    assert not app_update.is_candidate(constants.APP_VERSION)

@@ -12,7 +12,7 @@ the runtime cannot end up pointing at different files.
 
 # The desktop app's own version, shown on the status screen and in the
 # diagnostics text. Bumped with pyproject.toml's.
-APP_VERSION = "0.3.5"
+APP_VERSION = "0.3.6"
 # "rc.N" in a release candidate build and nowhere else: the release workflow
 # stamps it into the checkout it builds (packaging/stamp_candidate.py). Always
 # empty in the repository, which tests/host/test_app_version.py holds.

@@ -7,7 +7,8 @@
 #     is the one the images were built from, `-` when they do not say (pushed by hand).
 #     Prints nothing when ghcr has no pair of images under that name.
 #   branch-images.sh check <ref> [eggie dir]
-#     Prints `changed` or `same`, comparing with runtime.build, which get.sh
+#     Prints `changed`, `same`, or `pushing` while CI has pushed only one of the
+#     pair and the other is still building. Compares with runtime.build, which get.sh
 #     writes once an install finished. Prints nothing when this VM does not run
 #     images ghcr holds under the branch's name (a release's, or its own local
 #     build): it has nothing to follow then.
@@ -72,8 +73,7 @@ case "$mode" in
       exit 1
     fi
     if [[ "${api%% *}" != "${web%% *}" && "${api%% *}" != - && "${web%% *}" != - ]]; then
-      # CI has pushed one of the pair; the other is still building.
-      echo same
+      echo pushing
     elif [[ "$(cat "$dir/runtime.build" 2>/dev/null)" == "$ref $api ${web#* }" ]]; then
       echo same
     else

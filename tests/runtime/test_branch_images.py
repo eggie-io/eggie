@@ -26,13 +26,14 @@ def build_line(api, web=None):
     return f"dev {api or '-'} sha256:{digests[0]} sha256:{digests[1]}\n"
 
 
-def ghcr(tmp_path, *, remote=None, offline=False, other_urls="exit 2"):
+def ghcr(tmp_path, *, remote=None, offline=False, missing=404, other_urls="exit 2"):
     """A bin dir for PATH with a curl answering as ghcr, and a sleep that only
     notes it was called.
 
     remote: {"eggie-api:dev": the commit it was built from}. offline: True, or
-    how many token requests fail before the network is up. other_urls: what
-    curl does for anything that is not ghcr.
+    how many token requests fail before the network is up. missing: the
+    status for a tag it does not have. other_urls: what curl does for anything
+    that is not ghcr.
     """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -54,7 +55,7 @@ def ghcr(tmp_path, *, remote=None, offline=False, other_urls="exit 2"):
         '    while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done\n'
         '    tag=${url##*/manifests/}\n'
         '    name=${url#https://ghcr.io/v2/eggie-io/}; name=${name%%/*}\n'
-        f"    [ -f '{served}'/\"$name:$tag\" ] || {{ printf 404; exit 0; }}\n"
+        f"    [ -f '{served}'/\"$name:$tag\" ] || {{ printf {missing}; exit 0; }}\n"
         f"    cp '{served}'/\"$name:$tag\" \"$out\"; printf 200 ;;\n"
         f"  *) {other_urls} ;;\n"
         "esac\n")
@@ -99,10 +100,18 @@ def test_a_vm_that_never_finished_installing_a_build_has_one_waiting(tmp_path):
     assert result.stdout.strip() == "changed"
 
 
+def test_a_broken_ghcr_is_not_a_branch_without_images(tmp_path):
+    result = _run(tmp_path, "build", remote=BOTH_NEW, missing=503)
+    assert result.returncode == 0, result.stderr
+    result = _run(tmp_path, "build", ref="gone", remote=BOTH_NEW, missing=503)
+    assert result.returncode != 0
+    assert "could not ask ghcr.io" in result.stderr
+
+
 def test_half_a_pushed_pair_is_not_a_change_yet(tmp_path):
     result = _run(tmp_path, remote={"eggie-api:dev": NEW, "eggie-web:dev": OLD}, build=build_line(OLD))
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "same"
+    assert result.stdout.strip() == "pushing"
 
 
 def test_images_pushed_by_hand_are_followed_too(tmp_path):

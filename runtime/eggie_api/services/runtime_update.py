@@ -95,17 +95,16 @@ class RuntimeUpdate:
         return "" if _parse(ref) else ref[:80]
 
     def _build_id(self, branch: str) -> str:
-        """Seven characters for the installed build: of its commit, or of its
-        images when they were pushed by hand and name none."""
+        """Names the installed build: its commit, when the images say, and a
+        few characters of their digests, which move even when it does not."""
         try:
             ref, commit, *digests = self._build.read_text().split()
         except (OSError, ValueError):
             return ""
         if ref != branch:  # left from before scripts/dev.sh took this VM over
             return ""
-        if commit != "-":
-            return commit[:7]
-        return hashlib.sha256(" ".join(digests).encode()).hexdigest()[:7]
+        images = hashlib.sha256(" ".join(digests).encode()).hexdigest()
+        return images[:7] if commit == "-" else f"{commit[:7]}-{images[:4]}"
 
     def _available(self) -> tuple[int, int, int] | None:
         data = self._json(self._dir / "available.json")

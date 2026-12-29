@@ -136,6 +136,14 @@ def test_a_branch_update_cut_short_is_repaired_even_when_its_images_are_current(
     assert "update=1" in result.stdout and "ref=dev" in result.stdout
 
 
+def test_a_half_pushed_build_is_not_installed_and_says_so(tmp_path):
+    result = _run(tmp_path, installed="dev", running="dev", build=build_line(OLD),
+                  remote={"eggie-api:dev": NEW, "eggie-web:dev": OLD})
+    assert result.returncode != 0
+    assert "update=1" not in result.stdout
+    assert "still being published" in result.stderr
+
+
 def test_a_branch_waits_for_a_network_that_comes_up_after_the_unit(tmp_path):
     result = _run(tmp_path, installed="dev", running="dev", remote=BOTH_NEW, build=build_line(OLD),
                   offline=2)

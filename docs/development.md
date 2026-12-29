@@ -126,8 +126,9 @@ at once; a running VM shows **Update available** in the console, and **Update no
 build. The update panel says `dev` with the commit it was built from, the desktop app's footer
 `dev`. The images name their commit and the VM installs that commit's scripts with them, not the
 head of `dev`, so a merge shows up some minutes later, when the workflow has finished. An update
-that failed or was cut short is tried again at the next start. One that needs a newer desktop app
-(a new API number) is refused, and the console says so.
+that failed or was cut short is tried again at the next start; until then a failed one leaves the
+old scripts with the new images. A build with a new API number is refused, and the console says so:
+update the desktop app first, or on a cloud VM run the install command again.
 
 Take it off the channel, back to the latest release, with the same command without the ref and
 from `main`:

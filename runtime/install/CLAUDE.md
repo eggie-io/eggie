@@ -60,8 +60,8 @@ the network comes up after the unit starts, then runs it with `EGGIE_RUNTIME_UPD
 digest>`. The commit is an annotation on the image index (`build.sh --revision`), not a label:
 `eggie-web` inherits a `revision` label from its nginx base. `get.sh` writes that line to
 `/opt/eggie/runtime.build` only after `install.sh` succeeded, and removes the file for a release.
-`check <ref>` compares ghcr with that file: `changed`, `same` (also while CI has pushed only one of
-the pair), nothing when the VM does not run the branch's own images, non-zero when ghcr could not
+`check <ref>` compares ghcr with that file: `changed`, `same`, `pushing` (CI has pushed only one of
+the pair: no update, and the last offer is kept), nothing when the VM does not run the branch's own images, non-zero when ghcr could not
 say. Never compare with docker's local images instead: an update pulls them before it installs, so
 a failed one would read as current. `boot-update.sh` reinstalls on `changed`; `update-check.sh`
 writes the branch's own name to `available.json`, which the API shows as `<branch> (newer build)`.

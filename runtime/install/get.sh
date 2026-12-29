@@ -191,8 +191,9 @@ main() {
     api="$(cat "$tmp/runtime/release.json" 2>/dev/null | tr -d ' \n' \
            | sed -n 's/.*"api":\([0-9][0-9]*\).*/\1/p')" || true
     if [[ -z "$api" || ",$EGGIE_RUNTIME_API," != *",$api,"* ]]; then
-      echo "the newest $ref speaks API ${api:-unknown}, but this machine's Eggie app accepts" \
-           "$EGGIE_RUNTIME_API: update the app first; staying on ${installed:-what is installed}" >&2
+      echo "the newest $ref speaks API ${api:-unknown}, but this machine accepts $EGGIE_RUNTIME_API;" \
+           "staying on ${installed:-what is installed}. Update the Eggie app first, or on a server" \
+           "run the install command again" >&2
       exit 1
     fi
   fi

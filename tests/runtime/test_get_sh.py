@@ -338,7 +338,7 @@ def test_an_update_to_the_ref_already_installed_changes_nothing(tmp_path):
     assert docker == ""
 
 
-def _branch_update(tmp_path, *, head_api=1, built_api=1, install_code=0, remote=BOTH_NEW, **env):
+def _branch_update(tmp_path, *, update=True, head_api=1, built_api=1, install_code=0, remote=BOTH_NEW, **env):
     """An update of a VM on dev that runs OLD's build. dev's head is one commit
     ahead of NEW, the commit the newest images were built from."""
     root = tmp_path / "opt-eggie"
@@ -361,7 +361,8 @@ def _branch_update(tmp_path, *, head_api=1, built_api=1, install_code=0, remote=
     environ = _bin(tmp_path, dpkg="exit 0\n", git=_git_listing(tmp_path, ["runtime-v0.1.0"]))
     for name in ("EGGIE_RUNTIME_REPAIR", "EGGIE_RUNTIME_URL", "EGGIE_IMAGE_VERSION"):
         environ.pop(name, None)
-    environ.update(EGGIE_RUNTIME_REF="dev", EGGIE_RUNTIME_API="1", EGGIE_RUNTIME_UPDATE="1", **env)
+    environ.update(EGGIE_RUNTIME_REF="dev", EGGIE_RUNTIME_API="1",
+                   EGGIE_RUNTIME_UPDATE="1" if update else "", **env)
     script = (GET.read_text().replace("/opt/eggie", str(root))
               .replace("/usr/bin/docker", str(fake_docker)))
     return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True), root
@@ -396,6 +397,12 @@ def test_a_branch_update_stops_at_an_api_the_host_does_not_accept(tmp_path):
     assert "speaks API 2" in result.stderr
     assert "install.sh" not in result.stdout
     assert (root / "runtime.version").read_text().strip() == "dev"
+
+
+def test_a_branch_named_by_hand_is_installed_whatever_api_it_speaks(tmp_path):
+    result, root = _branch_update(tmp_path, update=False, built_api=2)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.build").read_text() == build_line(NEW)
 
 
 def test_leaving_a_branch_for_a_release_forgets_its_build(tmp_path):

@@ -44,6 +44,10 @@ main() {
         fi
         sleep 10
       done
+      if [[ "$moved" == pushing ]]; then
+        echo "a new build of '$installed' is still being published; try again in a few minutes" >&2
+        return 1
+      fi
       if [[ "$moved" != changed ]]; then
         echo "installed runtime '$installed' is not a release${moved:+ and its images are current}; not updating"
         return 0

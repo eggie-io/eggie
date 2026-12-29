@@ -26,6 +26,8 @@ check_main() {
     local moved
     # ghcr unreachable says nothing about what is available: keep the last answer.
     moved="$(bash "$LIB/branch-images.sh" check "$installed" /opt/eggie)" || return 1
+    # Half a new build says nothing about the one already offered.
+    [[ "$moved" != pushing ]] || return 0
     if [[ "$moved" == changed ]]; then
       write_available "$installed"
     else

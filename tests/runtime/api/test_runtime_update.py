@@ -199,7 +199,8 @@ def on_dev(tmp_path, commit=COMMIT, digest="d", age=1_000):
 
 def test_a_branch_is_shown_with_the_commit_it_was_built_from(tmp_path):
     status = on_dev(tmp_path).service.status()
-    assert (status["installed"], status["available"]) == ("dev (0e1f2a3)", None)
+    assert status["installed"].startswith("dev (0e1f2a3-")
+    assert status["available"] is None
 
 
 def test_a_branch_with_no_images_of_its_own_is_shown_by_name(tmp_path):
@@ -241,6 +242,7 @@ def test_a_branch_is_not_offered_another_branch_or_a_release(tmp_path):
 
 @pytest.mark.parametrize("before, after", [
     ((COMMIT, "d"), ("c" * 40, "d")),
+    ((COMMIT, "d"), (COMMIT, "e")),  # the same commit built again
     (("-", "d"), ("-", "e")),  # pushed by hand: only the digests move
 ])
 def test_another_build_of_a_branch_reads_as_a_different_install(tmp_path, before, after):

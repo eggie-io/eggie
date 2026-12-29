@@ -97,6 +97,15 @@ def test_a_branch_whose_images_are_current_is_offered_nothing(tmp_path):
     assert json.loads(available.read_text())["available"] is None
 
 
+def test_a_half_pushed_build_keeps_a_branchs_last_answer(tmp_path):
+    previous = '{"available": "dev", "checked_at": 1}'
+    result, available, _ = _run(tmp_path, installed="dev", running="dev", previous=previous,
+                                build=build_line(OLD),
+                                remote={"eggie-api:dev": NEW, "eggie-web:dev": OLD})
+    assert result.returncode == 0, result.stderr
+    assert available.read_text() == previous
+
+
 def test_an_unreachable_ghcr_keeps_a_branchs_last_answer(tmp_path):
     previous = '{"available": "dev", "checked_at": 1}'
     result, available, _ = _run(tmp_path, installed="dev", running="dev", previous=previous,

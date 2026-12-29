@@ -1123,3 +1123,21 @@ button[aria-busy="true"]:disabled { opacity:1; }
   .welcome { grid-template-columns:minmax(0,1fr); }
   .welcome-side { display:none; }
 }
+
+/* Send report: opens over whatever screen asked, scrolls when the window is short. */
+.btn-send::before { display:none; }
+.report {
+  width:min(560px, calc(100vw - 32px)); max-height:calc(100vh - 32px); padding:0; border:0;
+  background:var(--paper); color:var(--ink); border-radius:var(--radius-md); box-shadow:var(--shadow-lg);
+}
+.report::backdrop { background:var(--scrim); }
+.report-body { display:flex; flex-direction:column; gap:var(--space-3); padding:var(--space-5); }
+.report-text {
+  margin:0; font:400 12px/18px var(--font-mono); white-space:pre-wrap; word-break:break-word;
+  background:var(--code-bg); color:var(--code-ink); border-radius:var(--radius-md);
+  padding:var(--space-3) var(--space-4); max-height:140px; overflow:auto;
+  -webkit-user-select:text; user-select:text;
+}
+.report .field-name input { max-width:none; }
+.report-error { color:var(--danger); }
+@media (max-height: 600px) { .report-text { max-height:96px; } }

@@ -557,13 +557,13 @@ _ACTIONS = {
     "bootstrap": "Eggie could not be installed inside the virtual machine. "
                  "The error came from inside it; open the log for the exact "
                  "text. Run setup again; if it fails the same way twice, "
-                 "use Copy log and send us that text.",
+                 "send us the log.",
     "connect": "The Eggie service inside the virtual machine would not work "
                "with this app, or would not accept this computer. Open the "
                "log to see which. Run setup again; if it fails the same way "
-               "twice, use Copy log and send us the text.",
+               "twice, send us the log.",
     "verify": "The test project did not answer. Run setup again; if it fails a "
-              "second time, open the log, use Copy log and send us the text.",
+              "second time, send us the log.",
 }
 
 # Wins over the step's action: one step can fail for causes that need

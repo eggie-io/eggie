@@ -366,3 +366,38 @@ def test_the_vendored_code_licence_ships_with_it():
     # qr.js is MIT, which requires its notice to travel with the binary.
     assert (UI / "qr.js").is_file()
     assert "qr.js" in (UI / "LICENSES.txt").read_text()
+
+
+def test_every_copy_log_has_a_send_report_for_a_report_screen():
+    from html.parser import HTMLParser
+
+    from host.desktop.view import REPORT_SCREENS
+
+    class Buttons(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.parents = []  # one dict of actions per open element
+            self.pairs = []
+
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            if tag in {"meta", "link", "input", "img", "br", "hr"}:
+                return
+            self.parents.append({})
+            if "data-action" in a and len(self.parents) > 1:
+                self.parents[-2][a["data-action"]] = a.get("data-screen")
+                self.pairs.append(self.parents[-2])
+
+        def handle_endtag(self, tag):
+            if self.parents:
+                self.parents.pop()
+
+    parser = Buttons()
+    parser.feed((UI / "index.html").read_text())
+    siblings = {id(p): p for p in parser.pairs if "copy-log" in p}.values()
+    assert siblings, "no Copy log buttons found"
+    used = set()
+    for group in siblings:
+        assert group.get("send-report") in REPORT_SCREENS, group
+        used.add(group["send-report"])
+    assert used == REPORT_SCREENS

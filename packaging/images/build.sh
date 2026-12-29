@@ -6,6 +6,8 @@
 #
 #   packaging/images/build.sh                              # native arch, loaded into local docker
 #   packaging/images/build.sh --push --version 0.4.0       # amd64 + arm64, pushed to ghcr
+#   packaging/images/build.sh --push --version 0.4.0 --skills <eggie-skills commit>
+#                                                          # a release: its skills frozen
 #   packaging/images/build.sh --push --tag dev             # what EGGIE_RUNTIME_REF=dev runs
 #   packaging/images/build.sh --push --tag dev --revision <commit>
 #                                                          # the dev channel's build, from
@@ -19,7 +21,7 @@ registry="ghcr.io/eggie-io"
 platforms="linux/amd64,linux/arm64"
 
 usage() {
-  echo "usage: $0 [--push] [--version X.Y.Z] [--tag <tag>] [--revision <commit>] [--only api|web]" >&2
+  echo "usage: $0 [--push] [--version X.Y.Z] [--tag <tag>] [--revision <commit>] [--skills <commit>] [--only api|web]" >&2
   exit 2
 }
 
@@ -28,12 +30,14 @@ version=""
 tag=""
 only=""
 revision=""
+skills=""
 while (( $# )); do
   case "$1" in
     --push) push=1 ;;
     --version) version="${2:?--version needs a value}"; shift ;;
     --tag) tag="${2:?--tag needs a value}"; shift ;;
     --revision) revision="${2:?--revision needs a commit}"; shift ;;
+    --skills) skills="${2:?--skills needs an eggie-skills commit}"; shift ;;
     --only)
       only="${2:?--only needs api or web}"; shift
       [[ "$only" == api || "$only" == web ]] || usage
@@ -46,6 +50,11 @@ done
 
 if [[ -n "$version" && ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "--version must be X.Y.Z, not '$version'" >&2
+  exit 2
+fi
+# install.sh takes nothing but a full commit as a pin (lib/skills-source.sh).
+if [[ -n "$skills" && ! "$skills" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "--skills must be a full eggie-skills commit, not '$skills'" >&2
   exit 2
 fi
 # A pushed image needs a name a runtime ref or a VM override will ask for.
@@ -79,7 +88,12 @@ build() {
   fi
 }
 
-[[ "$only" == web ]] || build eggie-api "$repo/runtime/eggie_api" --build-arg "SERVICE_VERSION=$version"
+api_args=(--build-arg "SERVICE_VERSION=$version")
+# The eggie-skills commit this release installs, on every machine.
+if [[ -n "$skills" ]]; then
+  api_args+=(--label "io.eggie.skills=$skills")
+fi
+[[ "$only" == web ]] || build eggie-api "$repo/runtime/eggie_api" "${api_args[@]}"
 [[ "$only" == api ]] || build eggie-web "$repo/runtime/web" --build-context "fixtures=$repo/tests/fixtures" --build-context "agents=$repo/runtime/agents"
 
 if (( push )); then

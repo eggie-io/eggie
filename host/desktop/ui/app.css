@@ -425,7 +425,8 @@ details.log {
 
 .row-step[data-status="running"] { background:var(--raised); }
 .row-step[data-status="running"] .label { font-weight:500; }
-.row-step[data-status="running"] .state { color:var(--accent-ink); }
+/* A running step can say a whole sentence; unwrapped it would squeeze the label out. */
+.row-step[data-status="running"] .state { color:var(--accent-ink); white-space:normal; max-width:190px; text-align:right; }
 .row-step[data-status="running"] .mark::before {
   box-shadow:none; border:2px solid var(--accent); border-right-color:transparent;
   animation:eg-spin .8s linear infinite;

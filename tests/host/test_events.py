@@ -43,6 +43,11 @@ def test_sanitize_hides_other_absolute_paths_and_caps_length():
     assert "<path>" in out and len(out) <= 200
 
 
+def test_a_network_share_is_cleaned_like_any_path():
+    out = sanitize(r"could not read \\fs01.corp\images\sxs now", home="", user="")
+    assert out == "could not read <path> now"
+
+
 def test_sanitize_hides_the_computer_name_on_its_own_and_without_its_domain():
     # On WSL the guest's host name is the Windows computer name, often the person's.
     out = sanitize("sudo: unable to resolve host ANAS-MACBOOK-PRO; ssh anas-macbook-pro.local",

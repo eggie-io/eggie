@@ -13,18 +13,25 @@ def diagnose_wsl2(runner, wsl="wsl.exe") -> Diagnosis:
     checks: list[CheckResult] = []
 
     ver = runner([wsl, "--version"])
-    ver_text = decode_wsl(ver.stdout)
-    has_version = ver.returncode == 0 and "WSL version" in ver_text
+    has_version = (ver.returncode == 0
+                   and parse_wsl_version(decode_wsl(ver.stdout)) is not None)
     checks.append(CheckResult(
         "wsl --version available", has_version,
         None if has_version else "run `wsl --update` (in-box WSL is too old)"))
+
+    state = runner(["powershell", "-NoProfile", "-Command", VM_PLATFORM_QUERY])
+    platform_ok = parse_vm_platform(state.stdout.decode("utf-8", "replace")) is not False
+    checks.append(CheckResult(
+        "Virtual Machine Platform is on", platform_ok,
+        None if platform_ok else
+        "run setup again, or tick it in \"Turn Windows features on or off\", "
+        "then restart the computer"))
 
     # Conflicts (Hyper-V / VirtualBox / AV) silently break VM creation.
     # We cannot always detect them; surface guidance as a non-blocking note.
     checks.append(CheckResult(
         "no known hypervisor conflict", True,
-        "if create fails: check VirtualBox/antivirus and that "
-        "VirtualMachinePlatform is enabled"))
+        "if create fails: check VirtualBox/antivirus"))
 
     return Diagnosis(checks)
 
@@ -79,7 +86,11 @@ def preflight_checks(*, wsl_version_text: str, build: int,
         "(often called 'Virtualization Technology' or 'SVM Mode')",
         code=None if virt_ok else "cpu_virtualization_off"))
 
-    features_ok = wsl_features_enabled and vm_platform_on is not False
+    wsl_ok = parse_wsl_version(wsl_version_text) is not None
+    # `wsl --status` also fails while WSL's service hangs or updates, so its
+    # word counts only when the platform and WSL are not both seen there.
+    features_ok = (vm_platform_on is not False
+                   and (wsl_features_enabled or bool(vm_platform_on and wsl_ok)))
     checks.append(CheckResult(
         "Windows virtualization features enabled", features_ok,
         None if features_ok else
@@ -88,7 +99,6 @@ def preflight_checks(*, wsl_version_text: str, build: int,
         "for you; your PC will need to restart afterward",
         remedy=None if features_ok else "enable_wsl_features"))
 
-    wsl_ok = parse_wsl_version(wsl_version_text) is not None
     checks.append(CheckResult(
         "Store WSL installed", wsl_ok,
         None if wsl_ok else "we will install it for you",

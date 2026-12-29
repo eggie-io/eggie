@@ -34,7 +34,8 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `place_chosen` | `place`: `cloud` or `computer`, pressed on "Where should your projects live?" |
 | `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), a cleaned `message`, and `where` (below) |
 
-`reason` is the cleaned message the setup log shows for the failed step.
+`reason` is the cleaned message the setup log shows for the failed step. When Windows could not turn
+on a feature, it holds the function and code Windows logged, not the sentence.
 
 `where` is the place in the app's code that raised the error, as
 `<module>.<function>:<line>` (for example `host.core.install.run_install:210`):

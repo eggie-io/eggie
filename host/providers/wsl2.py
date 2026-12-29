@@ -60,10 +60,9 @@ exit $c
 
 # Written once Windows accepted the features, removed once they are seen on.
 FEATURES_MARKER = "windows-features-on"
-ENABLING = ("Windows is turning on what Eggie needs. This can take several "
-            "minutes. Keep the window that opened.")
-STILL_ENABLING = ("Windows is still working on it. On some computers this takes up "
-                  "to half an hour. Keep the window that opened.")
+ENABLING = "Can take several minutes. Keep the window that opened."
+STILL_ENABLING = "Still working. On some computers it takes half an hour."
+UPDATING = "Updating Windows' Linux support…"
 _LONG_WAIT = 180.0
 _DISM_ERROR = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d), Error\s+DISM\s+"
                          r"(.*0x[0-9a-fA-F]{8}.*)")
@@ -239,7 +238,13 @@ def _dism_error(env, since: str) -> str:
     except OSError:
         return ""
     found = [m.group(2) for m in _DISM_ERROR.finditer(text) if m.group(1) >= since]
-    return re.sub(r"\s*PID=\d+ TID=\d+", "", found[-1]).strip() if found else ""
+    if not found:
+        return ""
+    log.warning("dism: %s", found[-1])
+    # This goes into the anonymous event, and the sentence can name a network
+    # share or another person's folder: keep only the function and its code.
+    where = re.search(r"[\w:]+\(hr:0x[0-9a-fA-F]{8}\)\s*$", found[-1])
+    return (where or re.search(r"0x[0-9a-fA-F]{8}", found[-1])).group(0).strip()
 
 
 def _default_arch() -> str:
@@ -273,8 +278,12 @@ def _agent_apps(env, agent_id: str) -> list[Path]:
 
 
 def _said(result: Completed) -> str:
-    # wsl.exe prints its warnings on stderr and the error itself on stdout.
-    return "\n".join(filter(None, (result.stderr.strip(), result.stdout.strip())))
+    # wsl.exe prints its warnings on stderr and the error itself on stdout, with
+    # its code last. The code also leads: events cut a long text, and take the
+    # first 0x… in it for the error's own.
+    out = result.stdout.strip()
+    code = re.search(r"\bWsl(?:/\w+)+", out)
+    return "\n".join(filter(None, (code and code.group(0), result.stderr.strip(), out)))
 
 
 class RootfsMissing(FileNotFoundError):
@@ -527,9 +536,10 @@ class Wsl2Provider:
     def preflight(self) -> Diagnosis:
         facts = self._facts()
         self._platform_on = facts.get("vm_platform_on")
-        if self._platform_on and facts["wsl_features_enabled"]:
+        diagnosis = preflight_checks(**facts)
+        if not any(c.remedy == "enable_wsl_features" for c in diagnosis.checks):
             self._forget_features()
-        return preflight_checks(**facts)
+        return diagnosis
 
     def access(self) -> Access:
         """No SSH, and no pretending otherwise. A WSL distro runs no sshd; the
@@ -572,6 +582,9 @@ class Wsl2Provider:
             return None
 
     def _enable_features(self, say) -> None:
+        # Hyper-V without the platform can run a VM made earlier: nothing to fix.
+        if self.exists() and self.exec(["true"]).ok:
+            return
         turned_on = self._features_turned_on_at()
         if turned_on is not None:
             if turned_on >= self._boot_time():
@@ -641,6 +654,7 @@ class Wsl2Provider:
         script = _UPDATE_SCRIPT.format(status=_ps_literal(str(status)))
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
         seen = 0
+        say(UPDATING)
 
         def tick():
             # Only while it still runs: a failed try then means another is coming.

@@ -84,10 +84,9 @@ class Progress:
 class Step:
     name: str
     run: Callable[..., str | None]
-    # Run on every invocation, never recorded as done. Two kinds of step need
-    # this: the ones that prove or report the outcome, and the ones whose
-    # product lives in the VM -- which can be destroyed without setup ever
-    # hearing about it, leaving the state file claiming a distro that is gone.
+    # Run on every invocation, never recorded as done. For the steps that prove
+    # or report the outcome, and those whose product can go away without setup
+    # hearing about it: the VM, or a Windows feature.
     always_run: bool = False
     # Plain-language next move for the user when this step fails.
     action: str = ""
@@ -573,11 +572,9 @@ _CODE_ACTIONS = {
     "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
                          "usually fixes itself: wait a minute and try again. If it "
                          "keeps failing, restart your computer and try once more.",
-    "wsl_features_still_off": "Windows restarted, but its Virtual Machine Platform is "
-                              "still off. In the Start menu, search for \"Turn Windows "
-                              "features on or off\", tick Virtual Machine Platform, press "
-                              "OK and restart. If you can't tick it, or it's already "
-                              "ticked, send us the report.",
+    "wsl_features_still_off": "Virtual Machine Platform is still off. Open \"Turn Windows "
+                              "features on or off\" from the Start menu, tick it and "
+                              "restart. If that doesn't help, send us the report.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
                           "again and choose Yes when Windows asks.",
 }

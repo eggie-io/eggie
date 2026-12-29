@@ -49,6 +49,12 @@ def test_a_missing_vm_platform_is_fixable_even_when_wsl_status_succeeds():
     assert [c.remedy for c in diag.fixable] == ["enable_wsl_features"]
 
 
+def test_a_failing_wsl_status_alone_does_not_ask_for_a_restart():
+    # --status asks WSL's service, which can hang or be updating.
+    diag = preflight_checks(**{**HEALTHY, "wsl_features_enabled": False, "vm_platform_on": True})
+    assert diag.ok is True
+
+
 def test_an_unreadable_vm_platform_does_not_hold_up_a_working_computer():
     assert preflight_checks(**{**HEALTHY, "vm_platform_on": None}).ok is True
 

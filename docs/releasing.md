@@ -12,6 +12,9 @@ holds what is published. Two things on `main` reach users the moment they are me
 release: `runtime/install/get.sh` (every app and VM runs it) and whatever a release workflow is
 run on. That is why nothing untested goes there.
 
+In Actions, **Run workflow** offers `dev` first, because it is the default branch. **Release
+runtime** and **Release app** are run on `main`: pick it in the box. They refuse any other branch.
+
 1. **Merge into `dev`.** CI runs as it does for `main`.
 2. **Use it.** Every merge that touches the runtime is built and pushed as the `dev` images
    (**Dev runtime** workflow). A test VM on the [dev channel](development.md#the-dev-channel)

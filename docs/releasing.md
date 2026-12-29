@@ -133,13 +133,14 @@ checks every signature, and signs out. In **Settings → Environments → releas
 | `WINDOWS_CERT_THUMBPRINT` | variable | the certificate's SHA-1 thumbprint; optional, the job prints it in a notice when empty |
 
 The `release` environment's deployment branches must allow `main` and `dev`: candidates are signed
-on `dev`. Every run still waits for a required reviewer.
+on `dev`. A run from any other branch is refused before it starts. A required reviewer, when one
+is set on the environment, is asked on every run, candidates included.
 
 The e-mail and the otpauth line together sign anything in the certificate holder's name: keep them
 only in this environment and a password manager. After a certificate renewal, update the thumbprint.
 To move to a newer SimplySign Desktop, change its version and SHA-256 together in `simplysign.ps1`.
 
-**Actions → Windows signing test → Run workflow** on `main` runs just that Windows half and keeps
+**Actions → Windows signing test → Run workflow** on `main` or `dev` runs just that Windows half and keeps
 the signed installer as an artifact for a day, without releasing anything. Run it after setting or
 rotating the secrets, after a renewal and after a SimplySign Desktop update.
 

@@ -82,7 +82,7 @@ jobs:
   build-windows:
     needs: check
     # Same environment as macOS: the Certum secrets live there, so only a run
-    # a required reviewer approves, on main, can sign.
+    # on main or dev can sign.
     environment: release
     runs-on: windows-latest
     env:
@@ -142,9 +142,10 @@ jobs:
 
   build-macos:
     needs: check
-    # The signing secrets live in this environment, not in the repository, so
-    # only a run a required reviewer approves can read them. Its deployment
-    # branch rule should allow main only.
+    # The signing secrets live in this environment, not in the repository.
+    # Its deployment branch rule allows main and dev only (candidates are
+    # built on dev); a required reviewer, when one is set there, is asked on
+    # every run.
     environment: release
     strategy:
       matrix:

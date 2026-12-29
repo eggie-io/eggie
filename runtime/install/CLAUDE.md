@@ -8,8 +8,8 @@ Run as root inside the VM (WSL, Lima, or a cloud VM). Tests: `tests/runtime/test
 
 Hosts fetch it from **`main`**, not from a tag, so an edit here reaches every installed host at once.
 That is why work lands on `dev` first: a VM on the dev channel installs and updates with `dev`'s
-copy (a branch install records `raw/<branch>/runtime/install/get.sh` as its update source, a
-release `raw/main/...`), so a change is tried there before `main` serves it.
+copy, so a change is tried there before `main` serves it. `boot-update.sh` does the swap from
+`main` to the branch, because the desktop app names `main`'s URL whatever is installed.
 Keep backward compatible: its env vars (`EGGIE_RUNTIME_REPO`, `EGGIE_RUNTIME_REF`,
 `EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
 persisted to `/opt/eggie/site.env`), `EGGIE_CLOUD_URL`/`EGGIE_WEB_URL` (site mode only, the creating service's
@@ -29,7 +29,10 @@ source a later update reads. The whole flow — install, repair and update alike
 A no-op when the resolved ref is already installed, or sorts below an installed `runtime-v*` tag
 (a failed `release.json` fetch must never cause a downgrade). One exception: an explicit
 `EGGIE_RUNTIME_REF` naming the installed **branch** installs it again, because a branch moves
-under its name (`boot-update.sh` asks for this once the branch's images changed). Otherwise: stage the new tree and
+under its name (`boot-update.sh` asks for this once the branch's images changed). A branch with
+images of its own is installed, in every mode, at the commit they were built from, not its head.
+An update to a named ref is refused when the tree's `release.json` speaks an API outside
+`EGGIE_RUNTIME_API`. Otherwise: stage the new tree and
 `docker compose ... pull` its images before touching anything installed (with `EGGIE_VERSION`
 set to the new release's, since `.env` still names the installed one); on success, move
 `/opt/eggie/runtime` to `/opt/eggie/runtime.prev` and swap the new tree in; if `install.sh`
@@ -47,21 +50,21 @@ The unit `install.sh` installs and **enables but never starts** — it only ever
 VM's own boot. It is `Type=exec`, not oneshot, so boot never waits for the update, and it has no
 `Wants=network-online.target` (that pulls in `systemd-networkd-wait-online`, which stalls under WSL). A VM installed from a ref that isn't a `runtime-vN.N.N` tag (a pinned
 branch) is never moved to a release; it is reinstalled from its own branch when
-`lib/branch-images.sh` says `changed` (below). For a release it reads the accepted API from `/opt/eggie/host.json` (falling back to the installed
+`lib/branch-images.sh check` says `changed` (below), or without asking when the marker is missing. For a release it reads the accepted API from `/opt/eggie/host.json` (falling back to the installed
 release's own `api` when the host never wrote one), retries fetching `get.sh` a few times in case
 the network comes up after the unit starts, then runs it with `EGGIE_RUNTIME_UPDATE=1`.
 
 ### `lib/branch-images.sh`: the dev channel
 
-`branch-images.sh <installed ref> [env file]` answers for a branch install: `changed` when ghcr
-serves `eggie-api:<ref>` or `eggie-web:<ref>` under a digest the local image does not have, `same`
-otherwise, nothing when `.env`'s `EGGIE_VERSION` is not the ref (the VM runs a release's images and
-has nothing to follow), non-zero when ghcr could not say. `boot-update.sh` reinstalls on
-`changed`; `update-check.sh` writes the branch's own name to `available.json`, which the API shows
-as `<branch> (newer build)`. Digests, not commits: `dev-runtime.yml` builds with `--revision`, so
-every build has its own digest and a VM never moves before its images exist. Not run on a real VM
-yet: that `docker image inspect`'s `RepoDigests` holds the digest ghcr's `HEAD` returns for a
-multi-arch tag is the assumption to check first if a dev VM updates on every boot.
+`build <ref>` prints what ghcr holds under the branch's name: `<ref> <commit> <api digest> <web
+digest>`. The commit is an annotation on the image index (`build.sh --revision`), not a label:
+`eggie-web` inherits a `revision` label from its nginx base. `get.sh` writes that line to
+`/opt/eggie/runtime.build` only after `install.sh` succeeded, and removes the file for a release.
+`check <ref>` compares ghcr with that file: `changed`, `same` (also while CI has pushed only one of
+the pair), nothing when the VM does not run the branch's own images, non-zero when ghcr could not
+say. Never compare with docker's local images instead: an update pulls them before it installs, so
+a failed one would read as current. `boot-update.sh` reinstalls on `changed`; `update-check.sh`
+writes the branch's own name to `available.json`, which the API shows as `<branch> (newer build)`.
 
 ### `lib/metadata-guard.sh` + `systemd/eggie-metadata-guard.service`
 
@@ -116,7 +119,8 @@ meanwhile.
 `lib/update-check.sh` + `lib/update-now.sh` (step 11b-2) work in `/opt/eggie/update/` (`2770 root:docker`).
 `eggie-update-check.timer` (10 min after boot, then every 6 h) runs the check: `resolve_ref` from
 `get.sh` with the host's accepted API, written to `available.json` only when the result sorts strictly
-above the installed tag. A branch pin writes `null` without calling git; any failure exits non-zero
+above the installed tag. A branch is never offered a release and git is not called: it is offered
+its own name when `branch-images.sh check` says `changed`, else `null`. Any failure exits non-zero
 and keeps the last answer. `eggie-update-now.path` fires when the API bumps `request`;
 `update-now.sh` runs `boot-update.sh` if `request` is above `status.json`'s, records
 `running`/`done`/`failed` (with the last stderr line), then re-runs the check. Never `start`

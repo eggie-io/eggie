@@ -1,5 +1,5 @@
 """The runtime release workflow's one ordering rule: images before the tag.
-And the dev channel's: each build with its own digest."""
+And what the dev channel and the candidates cannot do without."""
 from pathlib import Path
 
 import yaml
@@ -28,11 +28,18 @@ def test_the_images_are_built_with_the_released_version():
     assert any('build.sh --push --version "$VERSION"' in run for run in _steps())
 
 
-def test_every_dev_build_gets_its_own_digest():
-    # A VM on the channel compares digests (branch-images.sh). Layers alone
-    # would not move for a commit that only touches the install scripts.
+def test_every_dev_build_names_its_commit():
+    # A VM on the channel installs that commit's scripts (branch-images.sh);
+    # without it, dev's head, which can be ahead of the images.
     workflow = yaml.safe_load(DEV.read_text())
     runs = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
     assert any('build.sh --push --tag dev --revision "$GITHUB_SHA"' in run for run in runs)
     build = BUILD.read_text()
-    assert '--label "org.opencontainers.image.revision=$revision"' in build
+    assert '--annotation "index:org.opencontainers.image.revision=$revision"' in build
+
+
+def test_a_workflow_called_for_a_release_gets_the_signing_secrets():
+    # GitHub hands the called workflow empty strings, not an error, without it.
+    jobs = yaml.safe_load((WORKFLOWS / "release-candidate.yml").read_text())["jobs"].values()
+    calls = [job for job in jobs if "release-app.yml" in job.get("uses", "")]
+    assert calls and all(job.get("secrets") == "inherit" for job in calls)

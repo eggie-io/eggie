@@ -46,8 +46,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # --revision gives each build its own digest, which is what a VM on the
-      # channel compares: a commit that only changes the install scripts must
-      # move it too.
+      # --revision names the commit in the images, and gives each build its own
+      # digest: a commit that only changes the install scripts must move a VM too.
       - name: Build and push the images
         run: packaging/images/build.sh --push --tag dev --revision "$GITHUB_SHA"
+
+      # Read back the way a VM does. Without the commit a VM would silently
+      # install the head of dev, which can be ahead of these images.
+      - name: Check that a VM can see the build
+        run: |
+          build="$(bash runtime/install/lib/branch-images.sh build dev)"
+          echo "$build"
+          [[ "$build" == "dev $GITHUB_SHA "* ]]

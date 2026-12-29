@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -38,6 +39,7 @@ class RuntimeUpdate:
                  clock: Callable[[], float] = time.time):
         self._dir = Path(update_dir)
         self._marker = Path(marker)
+        self._build = self._marker.with_name("runtime.build")
         self._clock = clock
         self._lock = threading.Lock()
 
@@ -46,11 +48,15 @@ class RuntimeUpdate:
         branch = self._branch()
         if branch:
             # A VM installed from a branch (the dev channel) follows that
-            # branch's images. The name never changes, so the build time tells
-            # one install from the next: the console reloads when it moves.
-            built = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(self._mtime(self._marker)))
-            offered = self._json(self._dir / "available.json").get("available") == branch
-            return {"installed": f"{branch} ({built})",
+            # branch's images. The name never changes, so the build tells one
+            # install from the next: the console reloads when it moves, and a
+            # rolled back update, which leaves it alone, still shows its error.
+            offer = self._dir / "available.json"
+            # An install since the last check may have been that very build.
+            offered = (self._json(offer).get("available") == branch
+                       and self._mtime(offer) >= self._mtime(self._build))
+            build = self._build_id(branch)
+            return {"installed": f"{branch} ({build})" if build else branch,
                     "available": f"{branch} (newer build)" if offered else None,
                     "state": state, "error": error}
         installed = self._installed()
@@ -87,6 +93,19 @@ class RuntimeUpdate:
         except OSError:
             return ""
         return "" if _parse(ref) else ref[:80]
+
+    def _build_id(self, branch: str) -> str:
+        """Seven characters for the installed build: of its commit, or of its
+        images when they were pushed by hand and name none."""
+        try:
+            ref, commit, *digests = self._build.read_text().split()
+        except (OSError, ValueError):
+            return ""
+        if ref != branch:  # left from before scripts/dev.sh took this VM over
+            return ""
+        if commit != "-":
+            return commit[:7]
+        return hashlib.sha256(" ".join(digests).encode()).hexdigest()[:7]
 
     def _available(self) -> tuple[int, int, int] | None:
         data = self._json(self._dir / "available.json")

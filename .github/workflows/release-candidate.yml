@@ -14,6 +14,9 @@ jobs:
     uses: ./.github/workflows/release-app.yml
     with:
       candidate: true
+    # Without this the release environment's signing secrets arrive empty in the
+    # called workflow, with no error, although its jobs name the environment.
+    secrets: inherit
     # The called workflow can use at most this; its publish job creates the
     # pre-release.
     permissions:

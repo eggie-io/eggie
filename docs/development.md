@@ -123,9 +123,11 @@ limactl shell eggie-vm -- sudo bash -lc "curl -fsSL https://raw.githubuserconten
 From then on it keeps itself current. At every start, and every 6 hours while it runs, it asks
 ghcr whether the `dev` images changed (`runtime/install/lib/branch-images.sh`). A start updates
 at once; a running VM shows **Update available** in the console, and **Update now** installs the
-build. The update panel and the desktop app's footer say `dev`, with the time of the install. It
-compares image digests, not commits, so it never moves to a commit whose images are still being
-built: a merge shows up some minutes later, when the workflow has finished.
+build. The update panel says `dev` with the commit it was built from, the desktop app's footer
+`dev`. The images name their commit and the VM installs that commit's scripts with them, not the
+head of `dev`, so a merge shows up some minutes later, when the workflow has finished. An update
+that failed or was cut short is tried again at the next start. One that needs a newer desktop app
+(a new API number) is refused, and the console says so.
 
 Take it off the channel, back to the latest release, with the same command without the ref and
 from `main`:

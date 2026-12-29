@@ -28,13 +28,26 @@ main() {
   # the images CI pushes under its own name instead, when it runs those.
   local branch="" moved
   if [[ ! "$installed" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    if ! moved="$(bash /opt/eggie/runtime/install/lib/branch-images.sh "$installed" /opt/eggie/.env)"; then
-      echo "could not see whether '$installed' has newer images; not updating" >&2
-      return 1
-    fi
-    if [[ "$moved" != changed ]]; then
-      echo "installed runtime '$installed' is not a release${moved:+ and its images are current}; not updating"
+    if [[ -z "$installed" ]]; then
+      echo "no runtime is installed; not updating"
       return 0
+    fi
+    # Without a marker an update was cut short: get.sh must repair it, whatever
+    # the images say.
+    if [[ -s /opt/eggie/runtime.version ]]; then
+      # The network may come up after this unit starts.
+      attempt=1
+      until moved="$(bash /opt/eggie/runtime/install/lib/branch-images.sh check "$installed" /opt/eggie)"; do
+        if (( attempt++ == 6 )); then
+          echo "could not see whether '$installed' has newer images; not updating" >&2
+          return 1
+        fi
+        sleep 10
+      done
+      if [[ "$moved" != changed ]]; then
+        echo "installed runtime '$installed' is not a release${moved:+ and its images are current}; not updating"
+        return 0
+      fi
     fi
     branch="$installed"
   fi
@@ -44,6 +57,11 @@ main() {
   fi
   # shellcheck disable=SC1091
   source /opt/eggie/runtime.env
+  # A branch updates with its own get.sh, so a change to it is tried there
+  # before main serves it. The desktop app always names main's.
+  if [[ -n "$branch" && "$EGGIE_RUNTIME_URL" == */main/runtime/install/get.sh ]]; then
+    EGGIE_RUNTIME_URL="${EGGIE_RUNTIME_URL%/main/runtime/install/get.sh}/$branch/runtime/install/get.sh"
+  fi
   # The network may come up after this unit starts.
   for attempt in 1 2 3 4 5 6; do
     script="$(curl -fsSL "$EGGIE_RUNTIME_URL")" && break

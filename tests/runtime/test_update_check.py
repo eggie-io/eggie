@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tests.runtime.test_branch_images import BOTH_NEW, BOTH_OLD, ghcr_and_docker
+from tests.runtime.test_branch_images import BOTH_NEW, NEW, OLD, build_line, ghcr
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "runtime" / "install"
@@ -14,12 +14,14 @@ REPO = "https://example.invalid/eggie"
 
 
 def _run(tmp_path, *, installed="runtime-v0.1.0", tags=("0.1.0", "0.2.0"), apis=None,
-         git_code=0, previous=None, running=None, **ghcr):
+         git_code=0, previous=None, running=None, build=None, **fakes):
     opt = tmp_path / "opt-eggie"
     lib = opt / "runtime" / "install" / "lib"
     shutil.copytree(INSTALL / "lib", lib)
     if running:
         opt.joinpath(".env").write_text(f"EGGIE_VERSION={running}\n")
+    if build:
+        opt.joinpath("runtime.build").write_text(build)
     shutil.copy(INSTALL / "get.sh", lib.parent / "get.sh")
     script = lib / "update-check.sh"
     script.write_text(script.read_text().replace("/opt/eggie", str(opt)))
@@ -37,9 +39,7 @@ def _run(tmp_path, *, installed="runtime-v0.1.0", tags=("0.1.0", "0.2.0"), apis=
     # release.json per tag; every release speaks api 1 unless told otherwise.
     cases = "".join(f'*{t}/*) echo \'{{"api": {a}}}\' ;;\n' for t, a in (apis or {}).items())
     release_json = f'for last; do :; done; case "$last" in\n{cases}*) echo \'{{"api": 1}}\' ;;\nesac'
-    bin_dir, docker = ghcr_and_docker(tmp_path, other_urls=release_json, **ghcr)
-    images = lib / "branch-images.sh"
-    images.write_text(images.read_text().replace("/usr/bin/docker", str(docker)))
+    bin_dir = ghcr(tmp_path, other_urls=release_json, **fakes)
     git_log = tmp_path / "git.log"
     listing = "".join(f"{'0' * 40}\trefs/tags/runtime-v{t}\n" for t in tags)
     (tmp_path / "tags.txt").write_text(listing)
@@ -83,7 +83,7 @@ def test_a_branch_pin_is_never_offered_a_release_and_git_is_not_asked(tmp_path):
 
 def test_a_branch_whose_images_moved_is_offered_its_own_name(tmp_path):
     result, available, git_log = _run(tmp_path, installed="dev", running="dev",
-                                      remote=BOTH_NEW, local=BOTH_OLD)
+                                      remote=BOTH_NEW, build=build_line(OLD))
     assert result.returncode == 0, result.stderr
     assert json.loads(available.read_text())["available"] == "dev"
     assert not git_log.exists() or git_log.read_text() == ""
@@ -92,7 +92,7 @@ def test_a_branch_whose_images_moved_is_offered_its_own_name(tmp_path):
 def test_a_branch_whose_images_are_current_is_offered_nothing(tmp_path):
     previous = '{"available": "dev", "checked_at": 1}'
     result, available, _ = _run(tmp_path, installed="dev", running="dev", previous=previous,
-                                remote=BOTH_NEW, local=BOTH_NEW)
+                                remote=BOTH_NEW, build=build_line(NEW))
     assert result.returncode == 0, result.stderr
     assert json.loads(available.read_text())["available"] is None
 
@@ -100,7 +100,7 @@ def test_a_branch_whose_images_are_current_is_offered_nothing(tmp_path):
 def test_an_unreachable_ghcr_keeps_a_branchs_last_answer(tmp_path):
     previous = '{"available": "dev", "checked_at": 1}'
     result, available, _ = _run(tmp_path, installed="dev", running="dev", previous=previous,
-                                remote=BOTH_NEW, local=BOTH_OLD, offline=True)
+                                remote=BOTH_NEW, build=build_line(OLD), offline=True)
     assert result.returncode != 0
     assert available.read_text() == previous
 

@@ -54,6 +54,10 @@ if [[ -n "$version" && ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "--version must be X.Y.Z, not '$version'" >&2
   exit 2
 fi
+if [[ -n "$revision" && ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "--revision must be a full commit, not '$revision'" >&2
+  exit 2
+fi
 # install.sh takes nothing but a full commit as a pin (lib/skills-source.sh).
 if [[ -n "$skills" && ! "$skills" =~ ^[0-9a-f]{40}$ ]]; then
   echo "--skills must be a full eggie-skills commit, not '$skills'" >&2
@@ -73,12 +77,12 @@ build() {
   shift 2
   local image="$registry/$name:$tag"
   local args=("$@" -t "$image")
-  # The commit as a label gives every build its own digest, even one whose
-  # layers did not change. A VM on a branch compares digests to see that the
-  # branch moved (runtime/install/lib/branch-images.sh), and what moved may
-  # be the install scripts, which are in no image.
-  if [[ -n "$revision" ]]; then
-    args+=(--label "org.opencontainers.image.revision=$revision")
+  # A VM on a branch reads the commit from the index and installs that
+  # commit's scripts with these images (runtime/install/lib/branch-images.sh).
+  # It also gives every build its own digest, even one whose layers did not
+  # change. Only a multi-arch push has an index to annotate.
+  if [[ -n "$revision" ]] && (( push )); then
+    args+=(--annotation "index:org.opencontainers.image.revision=$revision")
   fi
   args+=("$context")
   echo "==> $image"

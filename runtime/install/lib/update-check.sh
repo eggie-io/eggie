@@ -25,7 +25,7 @@ check_main() {
   if [[ ! "$installed" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     local moved
     # ghcr unreachable says nothing about what is available: keep the last answer.
-    moved="$(bash "$LIB/branch-images.sh" "$installed" /opt/eggie/.env)" || return 1
+    moved="$(bash "$LIB/branch-images.sh" check "$installed" /opt/eggie)" || return 1
     if [[ "$moved" == changed ]]; then
       write_available "$installed"
     else

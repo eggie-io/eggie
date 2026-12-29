@@ -47,7 +47,7 @@ def test_a_second_domain_routes_every_web_service_on_both_hosts():
     assert fe["traefik.http.routers.shop--frontend.rule"] == \
         "Host(`shop.d.io`) || Host(`shop.localhost`)"
     assert api["traefik.http.routers.shop--api.rule"] == \
-        "Host(`api--shop.d.io`) || Host(`api--shop.localhost`)"
+        "Host(`api--shop.d.io`) || Host(`api.shop.localhost`)"
 
 
 def test_every_service_gets_the_secret_names_and_web_routing_is_kept():

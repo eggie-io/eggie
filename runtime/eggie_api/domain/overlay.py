@@ -11,6 +11,10 @@ def host_for(project_id: str, web: WebSpec, domain: str) -> str:
     # `*.<domain>` only. `--` rather than `-`: slugs can contain single
     # hyphens, so `web-bar` could be a project of its own. Project ids and
     # subdomains are both slugs, which never contain `--`.
+    if web.subdomain and domain == constants.NO_DNS_DOMAIN:
+        # Browsers treat `a.localhost` and `b.localhost` as different sites, so a
+        # login cookie would not reach the project's other service.
+        return f"{web.subdomain}.{project_id}.{domain}"
     if web.subdomain:
         return f"{web.subdomain}--{project_id}.{domain}"
     return f"{project_id}.{domain}"

@@ -78,12 +78,10 @@ if ! dpkg -s acl >/dev/null 2>&1; then
 fi
 
 # Lets every program in the VM open <name>.localhost, a project's address when
-# the network refuses the usual one.
-if ! dpkg -s libnss-myhostname >/dev/null 2>&1; then
-  if ! { apt-get update && apt-get install -y libnss-myhostname; }; then
-    echo "could not install libnss-myhostname: the Ubuntu package mirrors may be unreachable" >&2
-    exit 1
-  fi
+# the network refuses the usual one. Not fatal: browsers do not need it.
+if (( ! SITE )) && ! dpkg -s libnss-myhostname >/dev/null 2>&1; then
+  { apt-get update && apt-get install -y libnss-myhostname; } \
+    || echo "could not install libnss-myhostname: programs in this machine may not open .localhost addresses" >&2
 fi
 
 # Absolute path throughout: if Docker Desktop's CLI is on PATH it would

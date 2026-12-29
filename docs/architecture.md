@@ -107,7 +107,7 @@ State lives in `/opt/eggie/state.db` (sqlite). Slow compose work runs as in-proc
    folders the API doesn't know).
 2. The API parses the compose file and detects the web service and its port (`domain/detect.py`).
 3. It writes a Traefik overlay (`domain/overlay.py`) that joins that service to the `edge` network
-   with a `Host(<project-id>.local.eggie.space)` rule, then runs `docker compose up` with the
+   with a rule for `<project-id>.local.eggie.space` and `<project-id>.localhost`, then runs `docker compose up` with the
    project's file plus the overlay. The project's own files are never edited. Secrets
    reach containers as environment variables through the compose process environment and win over
    the project's own `.env`; a non-empty literal a service sets in the compose file wins over them; the
@@ -115,7 +115,8 @@ State lives in `/opt/eggie/state.db` (sqlite). Slow compose work runs as in-proc
    File secrets (up to 64 KB) are written to `/opt/eggie/secrets/<project>/` at each start and mounted
    read-only at `/run/secrets/NAME` through the overlay's `secrets:`; the variable holds that path.
 4. `*.local.eggie.space` resolves to `127.0.0.1`, so the host's browser reaches Traefik through
-   the forwarded edge port. No hosts-file edits.
+   the forwarded edge port. No hosts-file edits. Where the name does not resolve, the API shows
+   the `.localhost` address instead (`services/local_address.py`).
 5. After a VM reboot, `LifecycleService.resume_all()` restarts the projects that were running.
 
 ### Site mode

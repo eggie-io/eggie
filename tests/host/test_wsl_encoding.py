@@ -28,6 +28,7 @@ def test_a_commands_own_output_after_a_wsl_warning_stays_readable():
     "Время ожидания операции истекло.\r\nКод ошибки: Wsl/Service/0x800705b4\r\n",
     "操作超时，以上另一个。\r\n错误代码: Wsl/Service/0x800705b4\r\n",
     "操作超时。\r\n上記のエラー: Wsl/Service/0x800705b4\r\n",
+    "操作失败\r\nWsl/Service/0x800705b4\r\n",
 ])
 def test_a_wsl_error_in_another_language_is_decoded_whole(text):
     assert decode_passthrough(text.encode("utf-16-le")) == text.replace("\r\n", "\n")
@@ -41,6 +42,11 @@ def test_a_wsl_error_in_another_language_is_decoded_whole(text):
 def test_a_wsl_error_after_a_commands_output_is_readable(before, error):
     assert decode_passthrough(before.encode() + error.encode("utf-16-le")) == (
         before + error.replace("\r\n", "\n"))
+
+
+def test_the_code_survives_when_the_messages_start_cannot_be_told():
+    raw = b"Pulling 50%" + "Время истекло 0x8007274c".encode("utf-16-le")
+    assert decode_passthrough(raw).endswith("0x8007274c")
 
 
 def test_a_nul_in_a_commands_own_output_does_not_garble_the_rest():

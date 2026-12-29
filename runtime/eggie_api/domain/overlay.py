@@ -20,16 +20,18 @@ def build_overlay(project_id: str, webs: list[WebSpec], domain: str, *,
                   services: Sequence[str] = (),
                   secret_names: Iterable[str] = (),
                   declared: Mapping[str, set[str]] | None = None,
-                  file_secrets: Mapping[str, str] | None = None) -> dict:
+                  file_secrets: Mapping[str, str] | None = None,
+                  also_on: str | None = None) -> dict:
     overlay_services: dict = {}
     for web in webs:
         router = f"{project_id}--{web.service}"
-        host = host_for(project_id, web, domain)
+        rule = " || ".join(f"Host(`{host_for(project_id, web, d)}`)"
+                           for d in (domain, also_on) if d)
         overlay_services[web.service] = {
             "networks": ["default", constants.EDGE_NETWORK],
             "labels": {
                 "traefik.enable": "true",
-                f"traefik.http.routers.{router}.rule": f"Host(`{host}`)",
+                f"traefik.http.routers.{router}.rule": rule,
                 f"traefik.http.services.{router}.loadbalancer.server.port":
                     str(web.port),
             },

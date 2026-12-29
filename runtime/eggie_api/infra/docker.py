@@ -38,7 +38,7 @@ def _compose_argv(directory) -> list[str]:
 
 def _write_overlay(provider, project: Project, directory, domain: str, *,
                    services=(), secret_names=(), declared=None,
-                   file_secrets=None):
+                   file_secrets=None, also_on=None):
     # After the repair: before it, a folder copied in 0700 can't even be looked into.
     problem = ensure_writable(provider, Path(directory), (".", ".eggie"))
     if problem:
@@ -48,7 +48,7 @@ def _write_overlay(provider, project: Project, directory, domain: str, *,
                                 "through it. Remove the link and start the project again.")
     text = overlay_yaml(project, domain, services=services,
                         secret_names=secret_names, declared=declared,
-                        file_secrets=file_secrets)
+                        file_secrets=file_secrets, also_on=also_on)
     encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
     # Replaced, not written in place: a copied-in overlay may be read-only.
     tmp = f"{directory}/.eggie/.overlay.yml.tmp"
@@ -62,7 +62,8 @@ def compose_up(provider, project: Project, directory, domain: str, *,
               on_phase=None, services=(),
               secrets: dict[str, str] | None = None, declared=None,
               secret_files_dir: Path | None = None,
-              file_names: Sequence[str] = ()):
+              file_names: Sequence[str] = (),
+              also_on: str | None = None):
     """Returns (status, detail). `detail` carries the guest's own output when
     the stack did not start, so callers never have to report a bare status code
     that no one can act on. URLs are the API layer's job -- it is the only place
@@ -80,7 +81,8 @@ def compose_up(provider, project: Project, directory, domain: str, *,
     written = _write_overlay(provider, project, directory, domain,
                              services=services,
                              secret_names=list(secrets or {}),
-                             declared=declared, file_secrets=file_secrets)
+                             declared=declared, file_secrets=file_secrets,
+                             also_on=also_on)
     if not written.ok:
         # exec() never raises. Starting the stack anyway would produce a project
         # with no Traefik labels: no route, and no error naming the cause.

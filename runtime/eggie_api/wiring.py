@@ -36,6 +36,7 @@ from .services.instances import Instances
 from .services.jobs import JobRegistry
 from .services.instance_key_sync import InstanceKeySync
 from .services.lifecycle import LifecycleService
+from .services.local_address import LocalAddress
 from .services.loader import ProjectLoader
 from .services.locks import ProjectLocks
 from .services.projects import ProjectService
@@ -112,6 +113,7 @@ class Services:
     certificates: Certificates | None
     domains: Domains | None
     edge: Edge | None
+    local_address: LocalAddress | None
     sync: SyncLoop
     system: SystemService
     desktop_events: DesktopEvents
@@ -121,7 +123,7 @@ def build(config: ApiConfig, *, runner=None, http_probe=None, cloud=None,
           github=None, account=None, public=None, github_link=None,
           sessions=None, jobs=None, repos=None, instance=None,
           sleep=None, clock=None, free_bytes=None, timer=None,
-          desktop_events=None) -> Services:
+          desktop_events=None, lookup=None) -> Services:
     """The one place that knows the whole graph. Keyword arguments are the
     fakes tests inject; production passes none."""
     runner = runner or LocalRunner()
@@ -173,6 +175,10 @@ def build(config: ApiConfig, *, runner=None, http_probe=None, cloud=None,
         edge = Edge(config.edge_dir, certificates, domains.rows,
                     _project_edges(loader, repos.projects))
         loader.primary_url = domains.primary_url
+    local_address = None
+    if not config.site_host:
+        local_address = LocalAddress(config.domain, repos.settings, lookup=lookup, sleep=sleep)
+        loader.shown_domain = local_address.shown_domain
     passes = [public.reconcile, lambda: run_pass(account, cloud, repos)]
     if edge is not None:
         def edge_pass() -> None:
@@ -237,5 +243,6 @@ def build(config: ApiConfig, *, runner=None, http_probe=None, cloud=None,
         instance_key_sync=key_sync,
         agents=AgentStatus(config.agent_status_dir, config.agents_dir),
         runtime_update=RuntimeUpdate(config.update_dir, config.runtime_marker),
-        certificates=certificates, domains=domains, edge=edge, sync=sync, system=SystemService(config, runner, site_login=instances.own_login),
+        certificates=certificates, domains=domains, edge=edge,
+        local_address=local_address, sync=sync, system=SystemService(config, runner, site_login=instances.own_login),
         desktop_events=desktop_events or DesktopEvents(cloud))

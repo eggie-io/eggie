@@ -20,6 +20,8 @@ def main() -> None:
     services.account.seed_from(config.account_seed)
     services.account.resume()
     services.sync.start()
+    if services.local_address:
+        services.local_address.start()
     services.lifecycle.resume_all()
     # Defaults to 0.0.0.0 because the host reaches the API through the VM's
     # port mapping; narrowing the bind address is a later task's decision.

@@ -6,7 +6,7 @@ from ..config import ApiConfig
 from ..wiring import Services, build
 from . import auth, errors
 from .routers import (account, addresses, desktop_events, files, github, github_publish, instance_key_sync, instance_keys, instances, jobs,
-                      lifecycle, projects, public, push, recipes, runtime_update, secrets,
+                      lifecycle, local_address, projects, public, push, recipes, runtime_update, secrets,
                       sessions, system, transfers, uploads)
 
 FEATURES = (system, account, github, projects, lifecycle, files, uploads,
@@ -47,6 +47,9 @@ def create_app(*, config: ApiConfig | None = None, services: Services | None = N
     app.include_router(sessions.build(services))
     if not config.site_host:
         app.include_router(instance_keys.build(services))
+        router = local_address.build(services)
+        app.include_router(router)
+        app.include_router(router, prefix="/api")
     if config.site_host:
         app.include_router(transfers.build(services))
         app.include_router(instance_key_sync.build(services))

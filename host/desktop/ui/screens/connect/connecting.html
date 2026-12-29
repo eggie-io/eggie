@@ -1,0 +1,65 @@
+<!-- 3b: the rows start_connect() names are shown; the rest stay hidden. -->
+<template data-screen="connect:running">
+  <div class="shell">
+    <header class="shell-head">
+      <button class="btn-icon" data-action="connect-leave" aria-label="Back to kitchens" title="Back to kitchens"><span class="ic ic-chevron-left" aria-hidden="true"></span></button>
+      <span class="brand-mark" aria-hidden="true"></span><span data-field="kitchen"></span></header>
+    <section class="shell-body kitchen connecting">
+      <div class="kitchen-head">
+        <h1 class="kitchen-title">Connecting <span data-field="agent"></span> to <span data-field="kitchen"></span></h1>
+        <p class="lede" data-when="working">Nothing to do here. We’ll tell you when it’s ready.</p>
+        <p class="lede" data-when="failed">It stopped at the step marked below. Nothing else was changed.</p>
+      </div>
+      <div class="setup-card">
+        <div class="setup-card-head"><span data-connect-current></span>
+          <span class="setup-count"><span data-field="done"></span> of <span data-field="total"></span> done</span></div>
+        <div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0"><span data-connect-bar></span></div>
+        <ol class="rows setup-rows connect-rows">
+          <li class="row-step" data-row="access"><span class="mark"></span><span class="row-text">
+            <span class="label">Let this computer into the kitchen</span>
+            <span class="sub" data-when="cloud">A key made just for this computer. You can remove it from the kitchen’s page in the web app.</span>
+            <span class="sub" data-when="local">Done when this computer was set up.</span></span><span class="state"></span></li>
+          <li class="row-step" data-row="agent"><span class="mark"></span><span class="row-text">
+            <span class="label" data-when="ssh">Sign <span data-field="agent"></span> in on the kitchen</span>
+            <span class="label" data-when="no_ssh">Install <span data-field="agent"></span> on the kitchen</span>
+            <span class="sub" data-when="ssh">If it asks, you sign in to ChatGPT in your browser. It goes straight to the kitchen, not through Eggie.</span></span><span class="state"></span></li>
+          <li class="row-step" data-row="entry"><span class="mark"></span><span class="row-text">
+            <span class="label">Add the kitchen to <span data-field="agent"></span></span>
+            <span class="sub">So it’s in the <span data-field="agent"></span> project list</span></span><span class="state"></span></li>
+          <li class="row-step" data-row="check"><span class="mark"></span><span class="row-text">
+            <span class="label">Check it works</span>
+            <span class="sub">We open a test connection from here</span></span><span class="state"></span></li>
+        </ol>
+      </div>
+      <div class="connect-foot">
+        <details class="log" data-when="lines"><summary>Technical details</summary><pre data-field="lines"></pre></details>
+        <span class="row">
+          <button class="btn-secondary" data-action="connect-cancel" data-when="working">Cancel</button>
+          <button class="btn-secondary" data-action="connect-back" data-when="failed">Back</button>
+          <button class="btn-primary" data-action="connect-retry" data-when="failed"><span class="ic ic-refresh" aria-hidden="true"></span>Try again</button>
+        </span>
+      </div>
+    </section>
+  </div>
+</template>
+
+<!-- 3d: Codex signs in on the kitchen through this computer's browser. -->
+<template data-screen="connect:sign-in">
+  <div class="shell">
+    <header class="shell-head">
+      <button class="btn-icon" data-action="connect-leave" aria-label="Back to kitchens" title="Back to kitchens"><span class="ic ic-chevron-left" aria-hidden="true"></span></button>
+      <span class="brand-mark" aria-hidden="true"></span><span data-field="kitchen"></span></header>
+    <section class="shell-body kitchen">
+      <div class="kitchen-head">
+        <span class="paused"><span class="ic ic-alert-triangle" aria-hidden="true"></span><span>Paused at step <span data-field="step"></span> of <span data-field="total"></span></span></span>
+        <h1 class="kitchen-title">Sign in to <span data-field="agent"></span> in your browser</h1>
+        <p class="lede">We opened the ChatGPT sign-in for <span data-field="kitchen"></span>. Finish it there; this screen carries on by itself.</p>
+      </div>
+      <div class="alert alert-danger" data-when="error"><span class="ic ic-x-circle" aria-hidden="true"></span><p data-field="error"></p></div>
+      <div class="row">
+        <button class="btn-primary btn-lg" data-action="open-connect-page" data-when="waiting">Open the page again<span class="ic ic-external" aria-hidden="true"></span></button>
+        <button class="btn-secondary btn-lg" data-action="connect-retry" data-when="error"><span class="ic ic-refresh" aria-hidden="true"></span>Try again</button>
+      </div>
+    </section>
+  </div>
+</template>

@@ -1,0 +1,21 @@
+/* A crashed job's notice. Sits below #screen in the flex column, outside it
+   so it survives show()'s screen swap, and takes its height from the screen
+   so it never covers a primary button. Capped height plus its own scroll
+   keeps a long traceback from swallowing the 560px floor. */
+#notice {
+  flex:none;
+  max-height:160px; overflow:auto;
+  display:flex; align-items:flex-start; gap:14px; flex-wrap:wrap;
+  padding:var(--space-3) var(--space-5); background:var(--danger-soft);
+  border-top:1px solid var(--danger); box-shadow:var(--shadow-md);
+}
+.notice-head {
+  margin:0; flex:0 0 auto; display:flex; align-items:center; gap:var(--space-2);
+  font:500 14px/20px var(--font-sans); color:var(--danger);
+}
+.notice-detail {
+  margin:0; flex:1 1 260px; min-width:0;
+  font:400 12px/18px var(--font-mono); white-space:pre-wrap; word-break:break-word;
+  color:var(--ink-2);
+}
+#notice .btn-secondary { flex:0 0 auto; }

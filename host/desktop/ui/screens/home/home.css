@@ -1,0 +1,104 @@
+/* 2a-2c: one card per kitchen, the missing kind dashed, odds and ends pinned last. */
+.home { display:flex; flex-direction:column; gap:16px; padding:28px 56px 24px; }
+.home-head { display:flex; flex-direction:column; gap:4px; margin-bottom:4px; }
+
+.home .update-note { max-width:none; }
+.kcards { display:flex; flex-direction:column; gap:16px; }
+.kcards:empty { display:none; }
+.kcard {
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md); box-shadow:var(--shadow-sm);
+}
+.kcard-add { border:1.5px dashed var(--tile-line); box-shadow:none; }
+.kcard-head { position:relative; display:flex; align-items:center; gap:16px; padding:18px 20px; }
+.kcard-icon {
+  width:44px; height:44px; flex:none; display:grid; place-content:center; border-radius:var(--radius-md);
+}
+.kcard-icon .ic { width:20px; height:20px; }
+.kcard-icon-cloud { background:var(--info-soft); color:var(--info); }
+.kcard-icon-local { background:var(--accent-soft); color:var(--accent-ink); }
+/* The frame's pan, drawn at full size and scaled into the 44px slot. */
+.kcard-pan { position:relative; width:44px; height:44px; flex:none; }
+.kcard-pan .pan { position:absolute; left:0; top:0; display:block; width:180px; height:180px; transform:scale(.2444); transform-origin:0 0; animation:none; }
+.kcard-pan .pan-flag { right:30px; bottom:30px; box-shadow:0 0 0 4px var(--tile); }
+.kcard-text { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.kcard-name { display:flex; align-items:center; gap:10px; min-width:0; }
+.kcard-name .badge { align-self:center; }
+.kcard-title {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font:400 17px/24px var(--font-sans); font-variation-settings:var(--font-wide); color:var(--ink);
+}
+/* The kitchen's name is the button; its ::after makes the whole card head the target. */
+.kcard-open { padding:0; border:0; background:none; cursor:pointer; text-align:left; }
+.kcard-open::after { content:''; position:absolute; inset:0; }
+.kcard-open:focus-visible { outline:none; }
+.kcard-open:focus-visible::after { outline:2px solid var(--focus); outline-offset:-2px; border-radius:var(--radius-md); }
+.kcard-head:has(.kcard-open:not([hidden])):hover { background:var(--hover); }
+.kcard-line { font:350 13px/18px var(--font-sans); color:var(--ink-2); overflow-wrap:anywhere; }
+.kcard-mono { font:400 12px/18px var(--font-mono); }
+.kcard-actions { display:flex; align-items:center; gap:8px; flex:none; }
+.kcard-actions:not(:has(> :not([hidden]))) { display:none; }
+.kcard-error {
+  display:flex; align-items:center; gap:12px; margin:0 20px 16px; padding:6px 6px 6px 14px;
+  border-radius:10px; background:var(--danger-soft);
+}
+.kcard-error > .ic { color:var(--danger); }
+.kcard-error-text {
+  flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font:400 13px/20px var(--font-mono); color:var(--ink);
+}
+.kcard-error .btn-copy { margin-top:0; flex:none; }
+.kcard-agents {
+  display:flex; align-items:center; gap:12px; padding:12px 20px;
+  border-top:1px solid var(--line); background:var(--raised);
+  font:350 13px/18px var(--font-sans); color:var(--ink-2);
+}
+.kcard-agents .chips { display:flex; flex-wrap:wrap; gap:6px; }
+.kcard-agents .chips:empty { display:none; }
+.kcard-agents .btn-sm { margin-left:auto; }
+.odds {
+  margin-top:auto; padding-top:16px; border-top:1px solid var(--line);
+  display:flex; flex-direction:column; align-items:stretch; gap:8px;
+}
+.odds-head { display:flex; align-items:center; gap:12px; }
+.odds-head .overline { margin:0; }
+
+.odds-version {
+  margin-left:auto; font:400 12px/16px var(--font-mono); color:var(--ink-3); min-width:0; overflow-wrap:anywhere;
+}
+.tiles { display:flex; flex-wrap:wrap; gap:var(--space-1); margin-left:-12px; }
+.tiles button {
+  cursor:pointer; height:var(--control-md); padding:0 var(--space-3); border-radius:var(--radius-pill);
+  display:inline-flex; align-items:center; gap:var(--space-2); white-space:nowrap;
+  background:transparent; border:1px solid transparent; color:var(--ink);
+  font:500 14px/20px var(--font-sans);
+  transition:background-color 120ms ease, color 120ms ease;
+}
+.tiles [data-action="doctor"] { --icon:var(--i-activity); }
+.tiles [data-action="check-updates"] { --icon:var(--i-download); }
+.tiles [data-action="settings"] { --icon:var(--i-settings); }
+.tiles button:hover:not(:disabled) { background:var(--hover); }
+.tiles button:disabled:not([aria-busy]) { cursor:not-allowed; opacity:.48; }
+
+.update-note {
+  align-self:flex-start; max-width:calc(100% - var(--text-x, 0px));
+  display:flex; align-items:center; gap:var(--space-3);
+  padding:var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius:var(--radius-md);
+  background:var(--gold-soft); color:var(--gold-ink);
+}
+.update-note p {
+  margin:0; flex:1; display:flex; flex-direction:column; min-width:0;
+  font:350 13px/18px var(--font-sans); color:var(--ink-2);
+}
+.update-note b { font:500 14px/20px var(--font-sans); color:var(--ink); }
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .home { gap:10px; padding:14px 32px 14px; }
+  .home-head { margin-bottom:0; gap:2px; }
+  .kcards { gap:10px; }
+  .kcard-head { gap:14px; padding:12px 16px; }
+  .kcard-error { margin:0 16px 10px; }
+  .kcard-agents { padding:8px 16px; }
+  .odds { padding-top:10px; gap:4px; }
+}

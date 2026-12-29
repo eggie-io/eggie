@@ -1,0 +1,2 @@
+/* Doctor: the log takes whatever height the window has left. */
+.pad-fill pre.log { flex:1; min-height:0; max-height:none; margin:0; }

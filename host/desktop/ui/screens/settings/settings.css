@@ -1,0 +1,26 @@
+.setting {
+  display:flex; align-items:center; gap:var(--space-3); margin:18px 0 6px;
+  font:350 14px/20px var(--font-sans); color:var(--ink); cursor:pointer;
+}
+.setting input {
+  appearance:none; margin:0; width:36px; height:20px; flex:none; position:relative;
+  border-radius:var(--radius-pill); background:var(--line-input); cursor:pointer;
+  transition:background-color 120ms ease;
+}
+.setting input::after {
+  content:''; position:absolute; top:2px; left:2px; width:16px; height:16px;
+  border-radius:var(--radius-pill); background:var(--paper); box-shadow:var(--shadow-sm);
+  transition:transform 140ms ease;
+}
+.setting input:checked { background:var(--accent); }
+.setting input:checked::after { transform:translateX(16px); }
+.setting input:disabled { opacity:.48; cursor:not-allowed; }
+
+.setting-account {
+  display:flex; align-items:center; gap:var(--space-4); flex-wrap:wrap;
+  padding-top:var(--space-4); border-top:1px solid var(--line);
+}
+.setting-account p { margin:0; font:350 14px/20px var(--font-sans); color:var(--ink-2); overflow-wrap:anywhere; }
+.setting-account b { color:var(--ink); }
+[data-sign-out] { flex-wrap:wrap; max-width:560px; }
+[data-sign-out] .row { flex-basis:100%; gap:var(--space-3); padding-left:28px; }

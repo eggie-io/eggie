@@ -32,6 +32,7 @@ export function TextField({
   const [shown, setShown] = useState(true);
   const note = error ?? warning ?? hint;
   const invalid = error !== undefined;
+  const warned = !invalid && warning !== undefined;
   return (
     <div className={s.field}>
       <label htmlFor={id} className={s.label}>{label}</label>
@@ -61,7 +62,11 @@ export function TextField({
         )}
       </div>
       {note && (
-        <p id={`${id}-note`} className={invalid ? s.error : cx(s.hint, warning !== undefined && s.warning)} role={invalid ? "alert" : undefined}>
+        <p
+          id={`${id}-note`}
+          className={invalid ? s.error : cx(s.hint, warned && s.warning)}
+          role={invalid ? "alert" : warned ? "status" : undefined}
+        >
           {note}
         </p>
       )}

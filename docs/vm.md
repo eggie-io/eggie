@@ -71,6 +71,7 @@ With no Windows folders on `PATH`, nothing in the VM can open a Windows browser.
 | Path | What |
 |---|---|
 | `/opt/eggie/runtime.version` | Installed runtime tag. If this file is missing, the runtime isn't installed |
+| `/opt/eggie/runtime.by-app` | Only on a test VM: the branch a release candidate of the app moved it to |
 | `/opt/eggie/runtime/` | The unpacked `runtime/` tree of that tag |
 | `/opt/eggie/stack.yml` | Traefik + API + web compose stack |
 | `/opt/eggie/api.token` | Shared secret between the host and the API |

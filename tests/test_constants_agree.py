@@ -115,3 +115,8 @@ def test_the_release_declares_the_api_number_the_service_speaks():
 def test_get_sh_and_the_host_agree_on_the_blocked_network_exit_code():
     get_sh = Path(__file__).resolve().parents[1] / "runtime" / "install" / "get.sh"
     assert f"\nNETWORK_EXIT={host_constants.BOOTSTRAP_NETWORK_EXIT}\n" in get_sh.read_text()
+
+
+def test_get_sh_and_the_host_agree_on_the_file_that_says_an_app_moved_the_vm():
+    get_sh = Path(__file__).resolve().parents[1] / "runtime" / "install" / "get.sh"
+    assert f"\nBY_APP={host_constants.RUNTIME_BY_APP}\n" in get_sh.read_text()

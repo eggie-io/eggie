@@ -22,18 +22,37 @@ runtime** and **Release app** are run on `main`: pick it in the box. They refuse
 3. **Build a candidate.** Actions → **Release candidate** → Run workflow on `dev`. Nothing to
    type. It builds the same signed, notarized installers as a release, as the pre-release
    `app-vX.Y.Z-rc.N`. Nobody is offered a pre-release except a machine that already runs a
-   candidate, or one with `EGGIE_APP_CANDIDATES=1` set.
+   candidate, or one with `EGGIE_APP_CANDIDATES=1` set. It
+   [brings its own runtime](#which-runtime-an-app-brings): there is no command to run in the VM.
 4. **Test the candidate** on clean machines. A bug is fixed on `dev` and the button is pressed
    again: that is `rc.2`. A candidate that was built is never replaced.
 5. **Publish.** Open a pull request from `dev` into `main` titled `chore: release X.Y.Z` and
    merge it **with a merge commit, never a squash**: the release notes are read from each pull
-   request's own merge commit. Then cut the runtime release and the app release on `main` as
-   described below.
+   request's own merge commit. Then cut the runtime release and **after it** the app release on
+   `main` as described below. The new public app takes a test VM off `dev` to the newest public
+   runtime at once: with the app out first, that is an older runtime than the one we tested.
 6. **Move `dev` on.** Bump `version` in `pyproject.toml` and `APP_VERSION` in
    `host/core/constants.py` on `dev` to the next number, so the next candidate has a name.
 
 An urgent fix for a published release starts from `main`: branch, pull request into `main`,
 candidate from `main` if it needs one, release, then merge `main` back into `dev`.
+
+### Which runtime an app brings
+
+| App | Runtime |
+|---|---|
+| Candidate built from `dev` | `dev` |
+| Candidate built from `main` | newest public release |
+| Public release | newest public release |
+
+The candidate build stamps this next to its number (`APP_RUNTIME_REF`). A candidate from `dev`
+sets a new VM up with the `dev` runtime and moves an existing one there on its first launch;
+projects stay. When the app then updates to the public release, that VM goes back to the newest
+public runtime. A move that fails leaves the VM as it was, writes the reason to `eggie.log` and is
+tried again at the next launch.
+
+A VM somebody put on `dev` [by hand](development.md#the-dev-channel) stays there: no app moves it
+back. `EGGIE_RUNTIME_REF` in the app's environment always wins.
 
 ### Version numbers
 

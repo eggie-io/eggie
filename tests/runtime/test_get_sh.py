@@ -362,8 +362,8 @@ def _branch_update(tmp_path, *, update=True, head_api=1, built_api=1, install_co
     environ = _bin(tmp_path, dpkg="exit 0\n", git=_git_listing(tmp_path, ["runtime-v0.1.0"]))
     for name in ("EGGIE_RUNTIME_REPAIR", "EGGIE_RUNTIME_URL", "EGGIE_IMAGE_VERSION"):
         environ.pop(name, None)
-    environ.update(EGGIE_RUNTIME_REF="dev", EGGIE_RUNTIME_API="1",
-                   EGGIE_RUNTIME_UPDATE="1" if update else "", **env)
+    environ.update({"EGGIE_RUNTIME_REF": "dev", "EGGIE_RUNTIME_API": "1",
+                    "EGGIE_RUNTIME_UPDATE": "1" if update else "", **env})
     script = (GET.read_text().replace("/opt/eggie", str(root))
               .replace("/usr/bin/docker", str(fake_docker)))
     return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True), root
@@ -412,6 +412,94 @@ def test_leaving_a_branch_for_a_release_forgets_its_build(tmp_path):
     result = _run_main(tmp_path, tmp_path / "opt-eggie")
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / "opt-eggie" / "runtime.build").exists()
+
+
+BY_APP = "runtime.by-app"
+
+
+def _to_dev(tmp_path, **kw):
+    """An app moving a VM from a release to dev. The named image version keeps
+    ghcr out of it: dev is installed at its head."""
+    return _update_run(tmp_path, latest="dev", EGGIE_RUNTIME_REF="dev", EGGIE_RUNTIME_BY_APP="1",
+                       EGGIE_IMAGE_VERSION="0.1.0", **kw)
+
+
+def test_a_vm_an_app_moved_to_a_branch_says_so(tmp_path):
+    result, root, _ = _to_dev(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == "dev"
+    assert (root / BY_APP).read_text().strip() == "dev"
+
+
+@pytest.mark.parametrize(("how", "kept"), [
+    (dict(update=True), True),                              # the boot update
+    (dict(update=False), False),                            # the documented command
+    (dict(update=False, EGGIE_RUNTIME_REPAIR="1", EGGIE_RUNTIME_REF=""), True),
+])
+def test_only_a_person_naming_the_branch_takes_the_vm_over_from_the_app(tmp_path, how, kept):
+    (tmp_path / "opt-eggie").mkdir()
+    (tmp_path / "opt-eggie" / BY_APP).write_text("dev\n")
+    result, root = _branch_update(tmp_path, **how)
+    assert result.returncode == 0, result.stderr
+    assert (root / BY_APP).exists() is kept
+
+
+@pytest.mark.parametrize(("install_code", "kept"), [(0, False), (3, True)])
+def test_a_vm_back_on_a_release_is_no_longer_the_apps_and_a_failed_return_is_owed(
+        tmp_path, install_code, kept):
+    (tmp_path / "opt-eggie").mkdir()
+    (tmp_path / "opt-eggie" / BY_APP).write_text("dev\n")
+    result, root, _ = _update_run(tmp_path, installed="dev", install_code=install_code)
+    assert result.returncode == install_code, result.stderr
+    assert (root / "runtime.version").read_text().strip() == ("dev" if kept else "runtime-v0.2.0")
+    assert (root / BY_APP).exists() is kept
+
+
+@pytest.mark.parametrize("failure", [dict(pull_code=1), dict(install_code=3)])
+def test_a_failed_move_keeps_the_address_the_vm_updates_from(tmp_path, failure):
+    # A release left pointing at dev's get.sh would run it at every boot.
+    (tmp_path / "opt-eggie").mkdir()
+    before = "EGGIE_RUNTIME_URL=https://main.invalid/get.sh\nEGGIE_RUNTIME_REPO=https://main.invalid\n"
+    (tmp_path / "opt-eggie" / "runtime.env").write_text(before)
+    result, root, _ = _to_dev(tmp_path, EGGIE_RUNTIME_URL="https://dev.invalid/get.sh", **failure)
+    assert result.returncode != 0
+    assert (root / "runtime.version").read_text().strip() == "runtime-v0.1.0"
+    assert (root / "runtime.env").read_text() == before
+
+
+@pytest.mark.parametrize(("installed", "seen", "ref"), [
+    ("runtime-v0.1.0", "dev", "dev"),     # the public app took the VM back meanwhile
+    ("dev", "runtime-v0.1.0", ""),        # a candidate moved it meanwhile
+])
+def test_an_updater_that_waited_while_an_app_moved_the_vm_does_not_undo_it(
+        tmp_path, installed, seen, ref):
+    result, root, docker = _update_run(tmp_path, installed=installed, EGGIE_RUNTIME_FROM=seen,
+                                       EGGIE_RUNTIME_REF=ref)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == installed
+    assert "install.sh" not in result.stdout and docker == ""
+
+
+def test_an_updater_still_updates_the_runtime_it_saw(tmp_path):
+    result, root, _ = _update_run(tmp_path, EGGIE_RUNTIME_FROM="runtime-v0.1.0")
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == "runtime-v0.2.0"
+
+
+def test_a_candidate_repairing_a_branch_a_person_chose_does_not_claim_it(tmp_path):
+    # Cut short, the VM has no marker, so the app names its branch as for a new one.
+    result, root, _ = _to_dev(tmp_path, installed="dev", interrupted=True, update=False)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == "dev"
+    assert not (root / BY_APP).exists()
+
+
+def test_a_finished_move_records_the_address_it_came_from(tmp_path):
+    (tmp_path / "opt-eggie").mkdir()
+    (tmp_path / "opt-eggie" / "runtime.env").write_text("EGGIE_RUNTIME_URL=https://main.invalid/get.sh\n")
+    result, root, _ = _to_dev(tmp_path, EGGIE_RUNTIME_URL="https://dev.invalid/get.sh")
+    assert result.returncode == 0, result.stderr
+    assert "EGGIE_RUNTIME_URL=https://dev.invalid/get.sh\n" in (root / "runtime.env").read_text()
 
 
 def test_an_update_naming_the_installed_release_still_changes_nothing(tmp_path):

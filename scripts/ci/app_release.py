@@ -9,7 +9,7 @@
 release (app-v0.3.6, from main only) or the next candidate of the version in
 the code (app-v0.3.6-rc.N, from dev or main). `stamp` writes the candidate into
 host/core/constants.py of the checkout being built, so the frozen app knows
-which candidate it is. Standard library only: it runs on the runners' own
+which candidate it is and, built from dev, that it brings dev's runtime. Standard library only: it runs on the runners' own
 Python before anything is installed.
 """
 from __future__ import annotations
@@ -28,10 +28,11 @@ CONSTANTS = REPO / "host" / "core" / "constants.py"
 
 _PUBLIC = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _CANDIDATE = re.compile(r"rc\.([1-9]\d*)")
-_STAMP_LINE = re.compile(r'^APP_CANDIDATE = "[^"\n]*"$', re.M)
 PUBLIC_BRANCHES = ("refs/heads/main",)
 # main too: an urgent fix for a published release is tried as a candidate there.
 CANDIDATE_BRANCHES = ("refs/heads/dev", "refs/heads/main")
+# The runtime a candidate brings: main's is an urgent fix for the public one.
+RUNTIME_REFS = {"refs/heads/dev": "dev", "refs/heads/main": ""}
 
 
 class Refused(Exception):
@@ -92,13 +93,17 @@ def plan(*, kind: str, ref: str, requested: str, pyproject: str, constant: str,
     return Plan(version, candidate, f"{version}-{candidate}")
 
 
-def stamp(candidate: str, constants: Path = CONSTANTS) -> None:
+def stamp(candidate: str, ref: str, constants: Path = CONSTANTS) -> None:
     if not _CANDIDATE.fullmatch(candidate):
         raise Refused(f"a candidate is rc.N, not '{candidate}'")
+    if ref not in RUNTIME_REFS:
+        raise Refused(f"a release candidate is built on dev or main, not '{ref}'")
     text = constants.read_text(encoding="utf-8")
-    if len(_STAMP_LINE.findall(text)) != 1:
-        raise Refused(f"{constants} has no single APP_CANDIDATE line to stamp")
-    constants.write_text(_STAMP_LINE.sub(f'APP_CANDIDATE = "{candidate}"', text), encoding="utf-8")
+    for name, value in (("APP_CANDIDATE", candidate), ("APP_RUNTIME_REF", RUNTIME_REFS[ref])):
+        text, found = re.subn(rf'^{name} = "[^"\n]*"$', f'{name} = "{value}"', text, flags=re.M)
+        if found != 1:
+            raise Refused(f"{constants} has no single {name} line to stamp")
+    constants.write_text(text, encoding="utf-8")
 
 
 def _first(pattern: str, path: Path) -> str:
@@ -116,7 +121,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "stamp":
-            stamp(args.candidate)
+            stamp(args.candidate, os.environ.get("GITHUB_REF", ""))
             print(f"stamped {args.candidate} into {CONSTANTS.relative_to(REPO)}")
             return 0
         tags = subprocess.run(["git", "-C", str(REPO), "tag", "-l", "app-v*"], check=True,

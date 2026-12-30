@@ -109,6 +109,12 @@ pushes `eggie-api:dev` and `eggie-web:dev` after every merge that touches the ru
 installed from the branch `dev` runs those images, the install scripts from `dev` and the newest
 skills.
 
+To test a release candidate of the app you need none of the commands below: one built from `dev`
+[brings the `dev` runtime](releasing.md#which-runtime-an-app-brings) and the public release takes
+the VM back. So does the window run from source: it counts as a public app. The commands are for
+running `dev` with a public app or on a cloud VM, and a VM put on the channel by them stays there
+until you take it off.
+
 Put an existing VM on the channel (Windows, then macOS; on a cloud VM run the part in quotes as
 root):
 
@@ -131,7 +137,7 @@ old scripts with the new images. A build with a new API number is refused, and t
 update the desktop app first, or on a cloud VM run the install command again.
 
 Take it off the channel, back to the latest release, with the same command without the ref and
-from `main`:
+from `main` (a candidate built from `dev` puts it back at its next launch):
 
 ```powershell
 wsl -d eggie-vm -u root -- bash -lc "curl -fsSL https://raw.githubusercontent.com/eggie-io/eggie/main/runtime/install/get.sh | bash"

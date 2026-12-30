@@ -12,6 +12,9 @@ REPO="${EGGIE_RUNTIME_REPO:-https://github.com/eggie-io/eggie}"
 MARKER=/opt/eggie/runtime.version
 # Which build of a branch is installed; absent for a release.
 BUILD=/opt/eggie/runtime.build
+# The branch an app moved this VM to (EGGIE_RUNTIME_BY_APP=1); absent when a
+# person chose it. The app takes only the former back to a release.
+BY_APP=/opt/eggie/runtime.by-app
 RUNTIME_DIR=/opt/eggie/runtime
 # Script-scoped, not local to main: the EXIT trap below runs after main
 # returns, once main's own locals are already out of scope.
@@ -147,6 +150,12 @@ fetch_runtime() {
   fi
 }
 
+# record_source: where boot-update.sh fetches the next update from.
+record_source() {
+  printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
+    "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
+}
+
 main() {
   trap on_exit EXIT
   export DEBIAN_FRONTEND=noninteractive
@@ -215,6 +224,13 @@ main() {
   local ref installed="" update=0
   [[ "${EGGIE_RUNTIME_UPDATE:-}" == 1 ]] && update=1
   [[ -s "$MARKER" ]] && installed="$(cat "$MARKER")"
+  # The VM's own updater decided before it got the lock. An app that moved the
+  # VM in between has the last word.
+  if (( update )) && [[ -n "${EGGIE_RUNTIME_FROM:-}" && -n "$installed" \
+        && "$installed" != "$EGGIE_RUNTIME_FROM" ]]; then
+    echo "Eggie runtime $installed replaced $EGGIE_RUNTIME_FROM meanwhile; keeping it"
+    return 0
+  fi
   ref="$(resolve_ref "$REPO" "$MARKER")"
   # A release never changes under its name. A branch does: an update that
   # names the installed branch (boot-update.sh, once its images moved) installs
@@ -261,8 +277,11 @@ main() {
       exit 1
     fi
   fi
-  printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
-    "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
+  # A failed update leaves the old runtime, which must keep updating from where
+  # it came: its source is replaced only once the new one is in.
+  if (( ! update )) || [[ ! -s /opt/eggie/runtime.env ]]; then
+    record_source
+  fi
 
   # Next to /opt/eggie/.env so compose reads the docker GID the stack needs.
   # .env still names the installed release's images, so the new release's
@@ -291,6 +310,16 @@ main() {
   mv "$tmp/runtime" "$RUNTIME_DIR"
   chmod 755 "$RUNTIME_DIR"
 
+  # Before install.sh: cut short after it, the VM would pass for one a person
+  # put on the branch. On a VM still on its release the note means nothing.
+  # A VM already on the branch keeps whoever put it there.
+  local release=0
+  [[ "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]] && release=1
+  if [[ "${EGGIE_RUNTIME_BY_APP:-}" == 1 && "$installed" != "$ref" ]] && (( ! release )); then
+    printf '%s\n' "$ref" > "$BY_APP"
+    chmod 644 "$BY_APP"
+  fi
+
   local args=("$ref")
   if [[ "${EGGIE_RUNTIME_REPAIR:-}" == 1 ]]; then
     args+=(--repair)
@@ -318,6 +347,13 @@ main() {
     mv "$BUILD.next" "$BUILD"
   else
     rm -f "$BUILD"
+  fi
+  record_source
+  # A ref named outside update mode is a person's choice, even of the branch an
+  # app had already picked.
+  if (( release )) \
+      || [[ -n "${EGGIE_RUNTIME_REF:-}" && "${EGGIE_RUNTIME_BY_APP:-}" != 1 && "$update" == 0 ]]; then
+    rm -f "$BY_APP"
   fi
   rm -rf "$RUNTIME_DIR.prev" "$RUNTIME_DIR.prev.version"
 }

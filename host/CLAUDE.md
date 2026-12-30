@@ -41,6 +41,10 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
   argument that downloads `EGGIE_RUNTIME_URL` in full and runs it, forwarding `EGGIE_RUNTIME_REF`
   when set and `EGGIE_RUNTIME_REPAIR=1` on repair. Values are checked against a shell-safe pattern
   because the argument is re-parsed by `wsl.exe`/`ssh`.
+- `core/runtime_update.py` — which runtime this app brings. `constants.APP_RUNTIME_REF` is `dev` in
+  a candidate built from `dev` (stamped, never committed), else empty. `move_for()` decides,
+  `follow_app()` moves the VM in update mode, from setup and once per launch from the window, and
+  never raises. Only a VM an app put on a branch (`runtime.by-app`) is taken back to a release.
 - `client.py` — `ApiClient`, the only way the host reaches project logic. Reads the token through
   `provider.exec()`; maps every non-2xx body to `ApiError(code, message, status)`, a refused
   connection to `ApiUnavailableError`, a failed job to `JobFailedError` carrying the guest's stderr.

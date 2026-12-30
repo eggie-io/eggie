@@ -74,7 +74,7 @@ def _run(tmp_path, *, installed="runtime-v0.1.0", prev_version=None, running=Non
             f"EGGIE_RUNTIME_URL={url}\nEGGIE_RUNTIME_REPO=https://example.invalid/repo\n")
     # The fetched "get.sh" reports what it was handed.
     get_sh = ("echo 'echo \"url=$EGGIE_RUNTIME_URL api=$EGGIE_RUNTIME_API "
-              "update=$EGGIE_RUNTIME_UPDATE repo=$EGGIE_RUNTIME_REPO ref=$EGGIE_RUNTIME_REF\"'")
+              "update=$EGGIE_RUNTIME_UPDATE repo=$EGGIE_RUNTIME_REPO ref=$EGGIE_RUNTIME_REF from=$EGGIE_RUNTIME_FROM\"'")
     bin_dir = ghcr(tmp_path, other_urls=get_sh, **fakes)
     lib = root / "runtime" / "install" / "lib"
     lib.mkdir(parents=True)
@@ -90,6 +90,11 @@ def test_the_update_runs_get_sh_in_update_mode_from_the_recorded_source(tmp_path
     assert result.returncode == 0, result.stderr
     assert ("url=https://example.invalid/get.sh api=1 update=1 "
             "repo=https://example.invalid/repo ref=") in result.stdout
+
+
+def test_get_sh_is_told_which_runtime_the_update_was_decided_from(tmp_path):
+    # The app may move the VM while this one waits for the network or the lock.
+    assert "from=runtime-v0.1.0" in _run(tmp_path).stdout
 
 
 def test_a_vm_installed_from_a_branch_is_left_alone(tmp_path):

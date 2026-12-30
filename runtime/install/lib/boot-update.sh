@@ -62,7 +62,7 @@ main() {
   # shellcheck disable=SC1091
   source /opt/eggie/runtime.env
   # A branch updates with its own get.sh, so a change to it is tried there
-  # before main serves it. The desktop app always names main's.
+  # before main serves it. A repair from the desktop app names main's.
   if [[ -n "$branch" && "$EGGIE_RUNTIME_URL" == */main/runtime/install/get.sh ]]; then
     EGGIE_RUNTIME_URL="${EGGIE_RUNTIME_URL%/main/runtime/install/get.sh}/$branch/runtime/install/get.sh"
   fi
@@ -80,7 +80,7 @@ main() {
   # branch again; a release is always resolved from the tags.
   env -u EGGIE_RUNTIME_REF -u EGGIE_RUNTIME_REPAIR \
     ${branch:+EGGIE_RUNTIME_REF="$branch"} \
-    EGGIE_RUNTIME_UPDATE=1 EGGIE_RUNTIME_API="$api" \
+    EGGIE_RUNTIME_UPDATE=1 EGGIE_RUNTIME_API="$api" EGGIE_RUNTIME_FROM="$installed" \
     EGGIE_RUNTIME_URL="$EGGIE_RUNTIME_URL" EGGIE_RUNTIME_REPO="$EGGIE_RUNTIME_REPO" \
     bash -c "$script"
 }

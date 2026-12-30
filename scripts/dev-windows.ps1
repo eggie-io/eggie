@@ -116,7 +116,7 @@ try {
 
     if ($Release) {
         Say "Installing the latest released runtime"
-        & $py -c 'from host.providers import get_provider; from host.core.install import update_runtime; update_runtime(get_provider())'
+        & $py -c 'from host.providers import get_provider; from host.core.bootstrap import bootstrap; bootstrap(get_provider(), update=True)'
         if ($LASTEXITCODE -ne 0) { Fail "the runtime update failed" }
         Say "Done. The VM runs:"
         Invoke-Vm @('cat', '/opt/eggie/runtime.version') | Out-Null

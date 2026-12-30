@@ -88,17 +88,25 @@ def test_a_candidate_is_refused(kwargs, says):
         _plan("candidate", ref, **kwargs)
 
 
-def test_the_stamp_names_the_candidate_and_nothing_else(tmp_path):
+@pytest.mark.parametrize(("ref", "brings"), [(DEV, "dev"), (MAIN, "")])
+def test_the_stamp_names_the_candidate_and_the_runtime_it_brings(tmp_path, ref, brings):
     constants = tmp_path / "constants.py"
     source = (ROOT / "host" / "core" / "constants.py").read_text()
     constants.write_text(source)
-    release.stamp("rc.3", constants)
+    release.stamp("rc.3", ref, constants)
     stamped = constants.read_text()
-    assert 'APP_CANDIDATE = "rc.3"\n' in stamped
-    assert stamped.replace('APP_CANDIDATE = "rc.3"', 'APP_CANDIDATE = ""') == source
+    assert (stamped.replace('APP_CANDIDATE = "rc.3"', 'APP_CANDIDATE = ""')
+            .replace(f'APP_RUNTIME_REF = "{brings}"', 'APP_RUNTIME_REF = ""')) == source
     scope: dict = {}
     exec(compile(stamped, str(constants), "exec"), scope)
     assert scope["APP_FULL_VERSION"] == f"{scope['APP_VERSION']}-rc.3"
+    assert scope["APP_RUNTIME_REF"] == brings
+
+
+def test_a_stamp_that_does_not_know_its_branch_is_refused(tmp_path):
+    # Quietly bringing the public runtime would test the wrong pair.
+    with pytest.raises(release.Refused, match="dev or main"):
+        release.stamp("rc.3", "", tmp_path / "constants.py")
 
 
 @pytest.mark.parametrize("bad", ["", "rc.0", "rc1", "3", 'rc.1"\nX = "'])
@@ -106,7 +114,7 @@ def test_the_stamp_takes_nothing_but_rc_n(tmp_path, bad):
     constants = tmp_path / "constants.py"
     constants.write_text('APP_CANDIDATE = ""\n')
     with pytest.raises(release.Refused):
-        release.stamp(bad, constants)
+        release.stamp(bad, DEV, constants)
     assert constants.read_text() == 'APP_CANDIDATE = ""\n'
 
 
@@ -114,7 +122,7 @@ def test_a_file_without_the_line_is_not_stamped(tmp_path):
     constants = tmp_path / "constants.py"
     constants.write_text('APP_VERSION = "0.3.6"\n')
     with pytest.raises(release.Refused, match="no single APP_CANDIDATE"):
-        release.stamp("rc.1", constants)
+        release.stamp("rc.1", DEV, constants)
 
 
 # --- the workflows that use it ---------------------------------------------

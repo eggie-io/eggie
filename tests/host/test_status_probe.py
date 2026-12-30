@@ -3,14 +3,17 @@
 The window calls this before it draws anything, so a provider that throws, a
 VM that is gone and an API that is silent all have to come back as facts.
 """
+from host.core import constants
 from host.core.provider import Completed
 from host.core.status import Readiness, probe
 
 
 class FakeProvider:
-    def __init__(self, *, exists=True, reachable=True, runtime="0.1.0", running=True):
-        self._exists, self._reachable, self._runtime = exists, reachable, runtime
+    def __init__(self, *, exists=True, reachable=True, runtime="0.1.0", running=True,
+                 by_app=""):
+        self._exists, self._reachable = exists, reachable
         self._running = running
+        self._files = {constants.RUNTIME_MARKER: runtime, constants.RUNTIME_BY_APP: by_app}
         self.calls = []
 
     def exists(self):
@@ -24,7 +27,8 @@ class FakeProvider:
         if not self._reachable:
             return Completed(1, "", "the VM is not running")
         if argv[0] == "cat":
-            return (Completed(0, self._runtime, "") if self._runtime
+            text = self._files[argv[1]]
+            return (Completed(0, text, "") if text
                     else Completed(1, "", "No such file or directory"))
         return Completed(0, "", "")
 
@@ -203,3 +207,13 @@ def test_an_ordinary_failure_is_not_unresponsive():
     result = probe(FakeProvider(), client_factory=_client_factory_raising(
         RuntimeError("connection refused")))
     assert result.unresponsive is False
+
+
+def test_only_a_vm_off_the_releases_is_asked_who_put_it_there():
+    asked = ["cat", constants.RUNTIME_BY_APP]
+    released = FakeProvider(runtime="runtime-v0.4.0")
+    assert probe(released, client_factory=_client()).runtime_by_app == ""
+    assert asked not in released.calls, "a public user pays nothing for it"
+
+    on_dev = FakeProvider(runtime="dev", by_app="dev")
+    assert probe(on_dev, client_factory=_client()).runtime_by_app == "dev"

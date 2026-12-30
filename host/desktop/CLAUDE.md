@@ -11,8 +11,12 @@ the old tkinter wizard. `cli.setup` launches it. Tests: `tests/host/desktop/`.
   `screen_for()` decides what Home draws and the one action the page takes first (`home()` returns
   it as `screen` / `action` / `message`); `refresh()` in `app.js` only dispatches on those. Add a
   screen name to `SCREENS` and its template lands in `test_ui_assets.py`'s check.
-- `api.py` — `DesktopApi`, the **only** object JavaScript can reach. A thin, fixed list of methods
-  taking scalars; push every decision into `view.py`.
+- `api/` — `DesktopApi`, the **only** object JavaScript can reach. A thin, fixed list of methods
+  taking scalars; push every decision into `view.py`. One class per area of the app, one file each
+  (`home`, `account`, `cloud`, `connect`, `install`, `vm`, `updates`, `report`, `settings`), joined
+  in `__init__.py`. The constructor and the state it sets up live in `base.py`. A new page-facing
+  method goes on the class of the area its screen belongs to; a method name may exist in one area
+  only.
 - `account` (`core/cloud/`) comes first: `screen_for()` starts from signed-in or not, then the
   account's kitchens, and nothing installs before sign-in. `vm_sign_in.py` signs the local VM in
   during install with one Approve click, through the VM's existing `/account` routes. Screens:
@@ -20,7 +24,7 @@ the old tkinter wizard. `cli.setup` launches it. Tests: `tests/host/desktop/`.
 - `agents.py` — the bundled agent manifests (`ui/agents/`), validated on load.
 - `shell.py` — `Shell` tracks which page is showing; `guarded()` wraps each public `DesktopApi`
   method so it refuses calls (`NotLocalPage`) unless the local UI is the page showing. A new
-  `DesktopApi` method is covered automatically.
+  public method on any area class is covered automatically.
 - `links.py` — `eggie://connect/<kitchen id>` (registered by the Windows installer and the mac
   `Info.plist`), which the browser console's **Open Eggie** opens. Any page can open one, so it only
   sets `DesktopApi.linked`; `screen_for` shows that kitchen's picker if the account owns it (or

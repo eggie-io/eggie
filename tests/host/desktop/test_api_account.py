@@ -238,7 +238,7 @@ class CheckoutClient(FakeClient):
 
 def test_a_cancelled_payment_waits_until_back_and_back_ends_it(tmp_path, monkeypatch):
     opened = []
-    monkeypatch.setattr("host.desktop.api.webbrowser.open", opened.append)
+    monkeypatch.setattr("host.desktop.api.base.webbrowser.open", opened.append)
     old = _kitchen("old")
     api = _api(tmp_path, FakeAccount(), CheckoutClient([old], [old], [old]))
     now = [1000.0]
@@ -255,7 +255,7 @@ def test_a_cancelled_payment_waits_until_back_and_back_ends_it(tmp_path, monkeyp
 
 def test_checkout_refuses_a_size_the_catalog_did_not_offer(tmp_path, monkeypatch):
     opened = []
-    monkeypatch.setattr("host.desktop.api.webbrowser.open", opened.append)
+    monkeypatch.setattr("host.desktop.api.base.webbrowser.open", opened.append)
     api = _api(tmp_path, FakeAccount(), CheckoutClient([]))
     api.catalog()
     assert api.start_checkout("Bakery", "large", "europe")["ok"] is False

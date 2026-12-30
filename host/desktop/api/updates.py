@@ -12,9 +12,11 @@ from .base import ApiBase
 class UpdatesApi(ApiBase):
     def start_runtime_update(self) -> dict:
         from host.core import install
+        from host.core.runtime_update import follow_app
 
         def work(emit):
             emit({"type": "stage", "stage": "update"})
+            follow_app(self._provider)
             try:
                 install.connect_with_updates(self._provider)
             except Exception as e:

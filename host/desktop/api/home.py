@@ -4,6 +4,7 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from host.core import constants
+from host.core.runtime_update import move_for
 
 from ..view import home_view, local_card, local_repair, route_for, screen_for
 from .base import ApiBase
@@ -40,7 +41,9 @@ class HomeApi(ApiBase):
                             route=route, state=state, resumed=resumed,
                             just_signed_in=self._just_signed_in,
                             update_tried=self._runtime_update_tried,
-                            linked=self.linked)
+                            linked=self.linked,
+                            runtime_move=move_for(readiness.runtime_version or "",
+                                                  readiness.runtime_by_app) is not None)
         # Half-way through that setup the VM looks broken; its buttons would stop it.
         local = "setting_up" if setting_up else local_card(route, state)
         repair = None if setting_up else local_repair(

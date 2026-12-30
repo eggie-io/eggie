@@ -35,6 +35,54 @@ def test_runtime_tags_drafts_and_pre_releases_are_ignored():
     assert pick_release(releases, current="0.1.0", asset_name=_exe) is None
 
 
+def test_a_public_app_is_never_offered_a_candidate_whatever_its_flag_says():
+    releases = [_release("app-v0.3.6-rc.1", _exe("0.3.6-rc.1"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6-rc.2", _exe("0.3.6-rc.2"), "SHA256SUMS")]
+    assert pick_release(releases, current="0.3.5", asset_name=_exe) is None
+
+
+def test_a_candidate_moves_to_the_next_candidate():
+    releases = [_release("app-v0.3.5", _exe("0.3.5"), "SHA256SUMS"),
+                _release("app-v0.3.6-rc.1", _exe("0.3.6-rc.1"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6-rc.2", _exe("0.3.6-rc.2"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6-rc.10", _exe("0.3.6-rc.10"), "SHA256SUMS", prerelease=True)]
+    version, installer, _ = pick_release(releases, current="0.3.6-rc.2", asset_name=_exe)
+    assert version == "0.3.6-rc.10"
+    assert installer["name"] == "EggieSetup-0.3.6-rc.10.exe"
+
+
+def test_a_candidate_moves_to_its_public_release_over_any_candidate_of_it():
+    releases = [_release("app-v0.3.6-rc.3", _exe("0.3.6-rc.3"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6", _exe("0.3.6"), "SHA256SUMS")]
+    version, _, _ = pick_release(releases, current="0.3.6-rc.2", asset_name=_exe)
+    assert version == "0.3.6"
+
+
+def test_a_candidate_is_never_offered_something_older_than_itself():
+    releases = [_release("app-v0.3.5", _exe("0.3.5"), "SHA256SUMS"),
+                _release("app-v0.3.6-rc.1", _exe("0.3.6-rc.1"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6-rc.2", _exe("0.3.6-rc.2"), "SHA256SUMS", prerelease=True)]
+    assert pick_release(releases, current="0.3.6-rc.2", asset_name=_exe) is None
+
+
+def test_the_public_release_is_not_moved_back_to_a_candidate_of_itself():
+    releases = [_release("app-v0.3.6-rc.9", _exe("0.3.6-rc.9"), "SHA256SUMS", prerelease=True)]
+    assert pick_release(releases, current="0.3.6", asset_name=_exe, candidates=True) is None
+
+
+def test_a_public_app_on_a_test_machine_is_offered_candidates_when_asked():
+    releases = [_release("app-v0.3.6", _exe("0.3.6"), "SHA256SUMS"),
+                _release("app-v0.3.7-rc.1", _exe("0.3.7-rc.1"), "SHA256SUMS", prerelease=True)]
+    assert pick_release(releases, current="0.3.5", asset_name=_exe)[0] == "0.3.6"
+    assert pick_release(releases, current="0.3.5", asset_name=_exe, candidates=True)[0] == "0.3.7-rc.1"
+
+
+def test_a_public_number_marked_pre_release_is_held_back_from_candidates_too():
+    releases = [_release("app-v0.3.6", _exe("0.3.6"), "SHA256SUMS", prerelease=True),
+                _release("app-v0.3.6-rc.3", _exe("0.3.6-rc.3"), "SHA256SUMS", draft=True)]
+    assert pick_release(releases, current="0.3.6-rc.2", asset_name=_exe) is None
+
+
 def test_this_version_or_older_is_no_update():
     releases = [_release("app-v0.1.0", _exe("0.1.0"), "SHA256SUMS")]
     assert pick_release(releases, current="0.1.0", asset_name=_exe) is None

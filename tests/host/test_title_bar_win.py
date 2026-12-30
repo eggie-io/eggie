@@ -4,7 +4,7 @@ from pathlib import Path
 
 from host.providers.title_bar_win import COLORS, apply, colorref
 
-CSS = Path(__file__).resolve().parents[2] / "host" / "desktop" / "ui" / "app.css"
+CSS = Path(__file__).resolve().parents[2] / "host" / "desktop" / "ui" / "shared" / "tokens.css"
 
 
 def test_colorref_is_bgr():

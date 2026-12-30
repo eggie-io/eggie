@@ -121,7 +121,7 @@ def version():
     """Print the Eggie version."""
     from host.core import constants
 
-    typer.echo(f"eggie {constants.APP_VERSION}")
+    typer.echo(f"eggie {constants.APP_FULL_VERSION}")
 
 
 @app.command()

@@ -26,8 +26,8 @@ if [[ -s /opt/eggie/site.env ]]; then
   SITE_STACK="-f $RUNTIME_DIR/stack.site.yml"
 fi
 SKILLS_CLI=skills@1.5.26
-# Unpinned on purpose: pinning a tag here is a value change, not a code change.
-# Until it is pinned, a box's skills are not identifiable from runtime.version.
+# The repository only. Which commit of it a release installs is frozen into
+# the release's api image and read in step 10 (lib/skills-source.sh).
 SKILLS_SOURCE="${EGGIE_SKILLS_SOURCE:-eggie-io/eggie-skills}"
 # Ubuntu 24.04's own nodejs is 18 and `npx skills` needs a newer one, so install from NodeSource.
 # The NodeSource repo below follows this major.
@@ -89,7 +89,14 @@ fi
 test -x /usr/bin/docker || { echo 'docker-ce did not install /usr/bin/docker' >&2; exit 1; }
 
 # 2. enable docker (systemd must be on — set via wsl.conf during create())
-systemctl enable --now docker
+if ! systemctl enable --now docker; then
+  # systemctl only points at the journal; dockerd's own error is the cause.
+  docker_log="$(journalctl -u docker.service -n 40 --no-pager -o cat 2>/dev/null)" || true
+  printf '%s\n' "$docker_log" >&2
+  docker_error="$(grep -E 'failed to start|level=(fatal|error)' <<<"$docker_log" | tail -n 1)" || true
+  echo "Docker did not start: ${docker_error:-its log gives no reason}" >&2
+  exit 1
+fi
 
 # 3. edge network (idempotent)
 /usr/bin/docker network inspect edge >/dev/null 2>&1 || /usr/bin/docker network create edge
@@ -106,9 +113,10 @@ mkdir -p /opt/eggie/projects /opt/eggie/transfers
 chgrp -R docker /opt/eggie
 chmod -R g+rwX /opt/eggie
 find /opt/eggie -type d -exec chmod g+s {} +
-# The API runs under umask 022, so what it creates in a project would come out
-# 2755 and shut the login accounts out. A default ACL replaces the umask for
-# new entries, whoever makes them: the API, a container, a coding agent.
+# A container or a coding agent creates under umask 022, so what one makes in
+# a project would come out 2755/644 and shut the others out. A default ACL
+# replaces the umask for new entries, whoever makes them. The API does not
+# lean on it for its own: it runs under umask 002 (eggie_api/__main__.py).
 # transfers/ too: a pushed project is unpacked there, then renamed into projects/.
 find /opt/eggie/projects /opt/eggie/transfers -type d -exec setfacl -d -m g::rwx {} +
 
@@ -221,8 +229,9 @@ else
       echo "this machine's architecture ($(uname -m)). The registry answered" >&2
       echo "fine -- that image needs a build for this architecture." >&2
     else
-      echo "could not pull the Eggie images: the registry was unreachable." >&2
-      echo "Check the network connection or proxy and run setup again." >&2
+      echo "could not pull the Eggie images. The download ended with:" >&2
+      # The host keeps stderr only, and tee sent this to stdout.
+      grep -v '^[[:space:]]*$' "$PULL_LOG" | tail -n 3 >&2 || true
     fi
     rm -f "$PULL_LOG"
     exit 1
@@ -359,6 +368,14 @@ if [[ "$vm" == wsl ]]; then
 fi
 
 # 10. per account: docker group, agent instructions, ~/projects, skills.
+# A release installs the skills commit its api image names; an explicit
+# EGGIE_SKILLS_SOURCE is taken as given. skills.source says which it was.
+if [[ -z "${EGGIE_SKILLS_SOURCE:-}" ]]; then
+  SKILLS_SOURCE="$(bash "$INSTALL_DIR/lib/skills-source.sh" "$SKILLS_SOURCE" \
+    "${EGGIE_API_IMAGE:-ghcr.io/eggie-io/eggie-api:$IMAGE_VERSION}")"
+fi
+printf '%s\n' "$SKILLS_SOURCE" > /opt/eggie/skills.source
+chmod 644 /opt/eggie/skills.source
 if ! skill_agents="$(python3 "$INSTALL_DIR/lib/agents.py" --agents-dir "$RUNTIME_DIR/agents" skills)"; then
   echo "the coding-agent manifests in this runtime are damaged" >&2
   exit 1

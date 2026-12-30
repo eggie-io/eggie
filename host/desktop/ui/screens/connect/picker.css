@@ -1,0 +1,65 @@
+/* 3a: one card per agent; the card is the button, Get <agent> sits on top of it. */
+.picker { display:flex; flex-direction:column; gap:24px; padding:32px 56px 28px; }
+.picker-head { display:flex; align-items:flex-end; flex-wrap:wrap; gap:16px; }
+.picker-title { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.picker-target {
+  margin-left:auto; display:flex; align-items:center; gap:8px;
+  font:350 13px/18px var(--font-sans); color:var(--ink-2);
+}
+.select { position:relative; display:inline-flex; align-items:center; }
+.select select {
+  appearance:none; height:var(--control-md); min-width:160px; max-width:280px; padding:0 36px 0 14px;
+  border:1px solid var(--line-input); border-radius:var(--radius-pill); background:var(--paper);
+  font:400 14px/20px var(--font-sans); color:var(--ink); cursor:pointer; text-overflow:ellipsis;
+}
+.select select:hover { background:var(--hover); }
+.select .ic { position:absolute; right:12px; pointer-events:none; color:var(--ink-2); }
+.acards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; }
+.acard {
+  position:relative; display:flex; flex-direction:column; gap:12px; padding:20px;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md);
+  box-shadow:var(--shadow-sm); transition:background-color 120ms ease, border-color 120ms ease;
+}
+.acard:has(.acard-main:not(:disabled)):hover { border-color:var(--line-strong); background:var(--hover); }
+.acard-main {
+  display:flex; flex-direction:column; gap:18px; padding:0; border:0; background:none;
+  color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.acard-main::after { content:''; position:absolute; inset:0; border-radius:var(--radius-md); }
+.acard-main:focus-visible { outline:none; }
+.acard-main:focus-visible::after { outline:2px solid var(--focus); outline-offset:-2px; }
+.acard-main:disabled { cursor:not-allowed; opacity:.55; }
+.acard-top { display:flex; align-items:center; gap:8px; }
+.acard-icon {
+  width:40px; height:40px; flex:none; padding:6px; border-radius:10px; object-fit:contain;
+  background:var(--raised); box-shadow:inset 0 0 0 1px var(--line);
+}
+.acard-top .badge { margin-left:auto; align-self:center; }
+.acard-go { margin-left:auto; color:var(--ink-3); }
+.acard-top .badge:not([hidden]) + .acard-go { margin-left:0; }
+.acard-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.acard-name { font:500 16px/22px var(--font-sans); color:var(--ink); }
+.acard-line { font:350 13px/18px var(--font-sans); color:var(--ink-2); overflow-wrap:anywhere; }
+.acard-get { position:relative; z-index:1; align-self:flex-start; }
+.acard-get .btn-sm { margin-left:-14px; }
+.picker-more {
+  margin:0; display:flex; align-items:center; gap:12px; padding:14px 16px;
+  border:1.5px dashed var(--tile-line); border-radius:var(--radius-md); background:var(--tile);
+  font:350 13px/18px var(--font-sans); color:var(--ink-2);
+}
+.picker-foot {
+  margin-top:auto; display:flex; align-items:center; gap:8px; padding-top:16px; border-top:1px solid var(--line);
+}
+.picker-foot .btn-ghost { margin-left:auto; height:var(--control-md); font-size:14px; }
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .picker { gap:12px; padding:14px 32px 14px; }
+  .picker-head { gap:10px; }
+  .acards { gap:10px; }
+  .acard { gap:8px; padding:14px; }
+  .acard-main { gap:10px; }
+  .acard-icon { width:32px; height:32px; padding:4px; border-radius:8px; }
+  .picker-more { padding:8px 14px; }
+  .picker-foot { padding-top:10px; }
+}

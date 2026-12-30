@@ -1,0 +1,101 @@
+<template data-screen="unreachable">
+  <section class="pad pad-home">
+    <div class="home-main">
+      <div class="hero">
+        <div class="pan pan-asleep" aria-hidden="true"></div>
+        <div class="hero-text">
+          <span class="badge badge-warm"><span class="ic ic-alert-triangle" aria-hidden="true"></span>Running, but quiet</span>
+          <h1 class="display">Nobody's answering the door</h1>
+          <p class="lede">Your machine is on — we can see it humming — but Eggie can't
+            get a word in. Nine times out of ten a retry sorts it out. Nothing is lost
+            either way.</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-primary" data-action="go-home"><span class="ic ic-refresh" aria-hidden="true"></span>Try again</button>
+        <button class="btn-secondary" data-action="repair">Repair the connection</button>
+        <span class="hint">Repair restarts the link. Your projects stay put.</span>
+      </div>
+      <details class="log"><summary>Show logs</summary>
+        <pre data-field="problem"></pre>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="unreachable">Send report</button></details>
+    </div>
+  </section>
+</template>
+
+<template data-screen="unresponsive">
+  <section class="pad pad-home">
+    <div class="home-main">
+      <div class="hero">
+        <div class="pan pan-burnt" aria-hidden="true">
+          <span class="pan-flag"><span class="ic ic-alert-triangle"></span></span>
+        </div>
+        <div class="hero-text">
+          <span class="badge badge-bad"><span class="ic ic-x-circle" aria-hidden="true"></span>Not answering</span>
+          <h1 class="display">The kitchen stopped answering</h1>
+          <p class="lede">The machine your projects run on has stopped responding. It
+            happens now and then, often after the computer wakes from sleep.
+            Restarting it usually sorts it out. Your projects stay put.</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-primary" data-action="recover"><span class="ic ic-refresh" aria-hidden="true"></span>Restart the kitchen</button>
+        <button class="btn-secondary" data-action="go-home">Try again</button>
+      </div>
+      <details class="log"><summary>Show logs</summary>
+        <pre data-field="problem"></pre>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="unresponsive">Send report</button></details>
+    </div>
+  </section>
+</template>
+
+<template data-screen="recover-confirm">
+  <section class="pad">
+    <h2 class="title">Restarting the kitchen wasn't enough</h2>
+    <p class="lede">The next step restarts everything the kitchen runs on.</p>
+    <div class="alert alert-warning">
+      <span class="ic ic-alert-triangle" aria-hidden="true"></span>
+      <p data-field="warning"></p>
+    </div>
+    <div class="row">
+      <button class="btn-danger" data-action="recover-everything"><span class="ic ic-refresh" aria-hidden="true"></span>Restart everything</button>
+      <button class="btn-secondary" data-action="go-home">Not now</button>
+    </div>
+    <details class="log"><summary>Show logs</summary>
+      <pre data-field="message"></pre>
+      <button class="btn-copy" data-action="copy-log">Copy log</button>
+      <button class="btn-copy btn-send" data-action="send-report" data-screen="recover-confirm">Send report</button></details>
+  </section>
+</template>
+
+<template data-screen="doctor">
+  <section class="pad pad-fill">
+    <h2 class="title">Doctor</h2>
+    <pre class="log" data-field="text"></pre>
+    <div class="row"><button class="btn-primary" data-action="go-home">Done</button>
+      <button class="btn-copy" data-action="copy-log">Copy log</button>
+      <button class="btn-copy btn-send" data-action="send-report" data-screen="doctor">Send report</button></div>
+  </section>
+</template>
+
+<template data-screen="uninstall-confirm">
+  <section class="pad">
+    <h2 class="title">Close the kitchen for good?</h2>
+    <p class="lede">This removes the Linux machine and everything inside it.
+      Your own files, outside the kitchen, are untouched.</p>
+    <label class="choice"><input type="checkbox" name="purge">
+      <b>Also delete downloads and settings</b>
+      <span class="check-desc">Frees the disk space Eggie used. You'd start from scratch next time.</span></label>
+    <div class="alert alert-danger">
+      <span class="ic ic-alert-triangle" aria-hidden="true"></span>
+      <p><b>There's no undo.</b> Any project the cook made in there
+        goes with it.</p>
+    </div>
+    <div class="row">
+      <button class="btn-danger" data-action="do-uninstall"><span class="ic ic-trash" aria-hidden="true"></span>Remove Eggie</button>
+      <button class="btn-secondary" data-action="go-home">Keep it</button>
+    </div>
+  </section>
+</template>

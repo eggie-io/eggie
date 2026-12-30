@@ -50,7 +50,7 @@ def make_sender(desktop, *, frozen: bool, env: Mapping[str, str]) -> EventSender
     if base is None:
         return EventSender(None, {})
     try:
-        context = {"app_version": constants.APP_VERSION, **desktop.system_info()}
+        context = {"app_version": constants.APP_FULL_VERSION, **desktop.system_info()}
     except Exception:
         # The service refuses a body without its context; send nothing instead.
         log.warning("could not read the system for events", exc_info=True)

@@ -1,0 +1,16 @@
+/* The viewer: the picture fits the window, and a click takes it to its full size, scrolled. */
+.viewer {
+  width:calc(100vw - 32px); height:calc(100vh - 32px); max-width:none; max-height:none;
+  padding:0; border:0; overflow:hidden;
+  background:var(--paper); color:var(--ink); border-radius:var(--radius-md); box-shadow:var(--shadow-lg);
+}
+.viewer::backdrop { background:var(--scrim); }
+/* Auto margins centre the picture, and unlike centring let a larger one scroll from its top left. */
+.viewer-stage { position:absolute; inset:0; display:flex; padding:16px; overflow:auto; }
+.viewer-zoom { flex:none; margin:auto; padding:0; border:0; border-radius:8px; background:none; cursor:default; }
+.viewer-zoom img { display:block; max-width:calc(100vw - 64px); max-height:calc(100vh - 64px); border-radius:8px; }
+.viewer-zoom.grows { cursor:zoom-in; }
+.viewer-zoom.full { cursor:zoom-out; }
+.viewer-zoom.full img { max-width:none; max-height:none; }
+.viewer-close { top:12px; right:12px; bottom:auto; cursor:pointer; }
+.viewer-close:hover { background:var(--hover); }

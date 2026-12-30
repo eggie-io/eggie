@@ -17,13 +17,27 @@ class BootstrapError(RuntimeError):
 
 # Downloaded in full before it runs: `curl | bash` executes whatever arrived
 # before a dropped connection. python3 covers a rootfs that ships without curl.
+# 75 is constants.BOOTSTRAP_NETWORK_EXIT; 22, curl's code for an HTTP error,
+# means the site answered, so nothing is blocked.
 _STUB = """set -euo pipefail
-if command -v curl >/dev/null 2>&1; then
-  script="$(curl -fsSL "$1")" || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
-else
-  script="$(python3 -c 'import sys, urllib.request; sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=60).read().decode())' "$1")" \\
-    || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
-fi
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$1"
+  else
+    python3 -c 'import sys, urllib.error, urllib.request
+try:
+    sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=60).read().decode())
+except urllib.error.HTTPError as e:
+    print(e, file=sys.stderr)
+    sys.exit(22)' "$1"
+  fi
+}
+script="$(fetch "$1")" || {
+  rc=$?
+  echo "could not download the Eggie installer from $1" >&2
+  if [ "$rc" = 22 ]; then exit 1; fi
+  exit 75
+}
 EGGIE_RUNTIME_URL="$1" bash -c "$script"
 """
 _STUB_PATH = "/tmp/eggie-bootstrap.sh"
@@ -51,7 +65,9 @@ def _run(provider, argv, *, step: str):
         detail = _TERMINAL_ESCAPE.sub("", result.stderr or result.stdout).strip()
         raise BootstrapError(
             f"{step} failed inside the VM (exit {result.returncode})"
-            + (f":\n{detail}" if detail else "."))
+            + (f":\n{detail}" if detail else "."),
+            "bootstrap_no_network" if result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+            else "bootstrap_failed")
     return result
 
 

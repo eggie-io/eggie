@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Records in available.json whether a newer runtime release the host accepts exists.
+# Records in available.json whether a newer runtime release the host accepts
+# exists; on a VM installed from a branch, whether the branch has newer images.
 #   update-check.sh [update-dir]
 set -euo pipefail
 
@@ -19,9 +20,19 @@ print(json.dumps({"available": ref or None, "checked_at": int(time.time())}))' "
 check_main() {
   local installed api ref
   installed="$(cat /opt/eggie/runtime.version 2>/dev/null || true)"
-  # A pinned branch is never moved to a tag, so there is nothing to offer.
+  # A pinned branch is never moved to a tag. What it can be offered is its own
+  # name again: newer images pushed under it (the dev channel).
   if [[ ! "$installed" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    write_available ""
+    local moved
+    # ghcr unreachable says nothing about what is available: keep the last answer.
+    moved="$(bash "$LIB/branch-images.sh" check "$installed" /opt/eggie)" || return 1
+    # Half a new build says nothing about the one already offered.
+    [[ "$moved" != pushing ]] || return 0
+    if [[ "$moved" == changed ]]; then
+      write_available "$installed"
+    else
+      write_available ""
+    fi
     return 0
   fi
   # shellcheck disable=SC1091

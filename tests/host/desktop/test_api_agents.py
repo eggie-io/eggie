@@ -67,6 +67,13 @@ def _api(tmp_path, provider):
     return api
 
 
+def test_the_shipped_guides_are_found_without_being_told_where(tmp_path):
+    api = DesktopApi(MacLike(), InstallState(tmp_path / "s.json"), push=lambda e: None,
+                     probe_fn=lambda p: READY, settings=Settings(tmp_path / "settings.json"),
+                     cloud=(Account(), Cloud()), home=tmp_path / "home", env={})
+    assert api.agents("local")["cards"]
+
+
 def _chips(api):
     return {c.get("id"): c["agents"] for c in api.home()["home"]["cards"]}
 

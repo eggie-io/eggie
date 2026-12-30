@@ -1,0 +1,37 @@
+<template data-screen="kitchen:new">
+  <div class="shell">
+    <header class="shell-head">
+      <button class="btn-icon" data-action="kitchen-back" aria-label="Back" title="Back"><span class="ic ic-chevron-left" aria-hidden="true"></span></button>
+      <span class="brand-mark" aria-hidden="true"></span>Eggie</header>
+    <section class="shell-body kitchen">
+      <div class="kitchen-head">
+        <h1 class="kitchen-title">Make a cloud kitchen</h1>
+        <p class="lede">A server of your own. You can change the size later.</p>
+      </div>
+      <div class="alert alert-warning" data-when="error">
+        <span class="ic ic-alert-triangle" aria-hidden="true"></span>
+        <p data-field="error"></p>
+        <button class="btn-secondary" data-action="new-kitchen" data-when="retry">Try again</button>
+      </div>
+      <div class="kitchen-form" data-when="ready">
+        <div class="field field-name">
+          <label for="kitchen-name">Name</label>
+          <input id="kitchen-name" data-kitchen-name maxlength="100" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <span class="field-label" id="kitchen-size">Size</span>
+          <div class="picks" role="radiogroup" aria-labelledby="kitchen-size" data-sizes></div>
+        </div>
+        <div class="field">
+          <span class="field-label" id="kitchen-region">Where</span>
+          <div class="picks" role="radiogroup" aria-labelledby="kitchen-region" data-regions></div>
+          <p class="hint">We put it in the best data centre on that continent.</p>
+        </div>
+        <div class="kitchen-foot">
+          <button class="btn-primary btn-lg" data-action="continue-to-payment">Continue to payment<span class="ic ic-external" aria-hidden="true"></span></button>
+          <span class="hint">Payment opens in your browser once. This window carries on by itself when it’s done.</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

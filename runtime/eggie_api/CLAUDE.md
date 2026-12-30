@@ -191,6 +191,8 @@ and a host release. Prefer additive changes.
   `update-now.sh`) are read on every call, since the update recreates this container. POST bumps
   `update/request`; a bump nobody picked up in 2 minutes, or a `running` status older than 30, reads
   as `failed`. `available` is shown only when it is a newer `runtime-vX.Y.Z` than `runtime.version`.
+  On a branch install it is the branch's own name, dropped once `runtime.build` is newer than the check;
+  `installed` is `<branch> (<commit>)` from `runtime.build`, which a rolled back update leaves alone.
 - **Recipes** (`services/recipes.py`, `infra/recipe_zip.py`) — `GET /recipes` (published recipes
   with a `summary`) and `POST /recipes/{slug}/get` for `eggie recipe list|get`. `get` downloads the
   bundle from the Eggie service inside the request (no job), checks size and sha256, unpacks into
@@ -236,8 +238,10 @@ and a host release. Prefer additive changes.
   stores Docker's last lines as `failed_to_start`; only a good start clears it, `recheck` skips it.
   `origin` is `new`/`github`/`folder`; `POST /projects` accepts only `new` and `folder`, clone sets `github`.
 - Anything the API creates inside a project must be group-writable: login users are never the
-  API's uid. `install.sh`'s default ACL on `/opt/eggie/projects` handles that under the API's
-  umask 022; `clone_argv`'s `umask 002` predates it and is harmless. The reverse direction:
+  API's uid. The API runs under umask 002 (`__main__.UMASK`) for that, and never relies on
+  `install.sh`'s default ACL on `/opt/eggie/projects` alone: a VM can lose it, and then every
+  project made in the console came out 2755. An explicit `chmod` to 755/644 would undo both.
+  The reverse direction:
   files a login user copies in (`cp`, `rsync`) keep 644/755 whatever the ACL, so Start and Put
   on GitHub call `docker.ensure_writable` on the paths they write, which repairs only those, as
   root (`infra/permissions.py`). Never widen it to the whole tree: it would open data folders.

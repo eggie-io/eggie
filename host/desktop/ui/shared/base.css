@@ -1,0 +1,45 @@
+@font-face { font-family:'Archivo'; font-weight:100 900; font-stretch:62% 125%; font-style:normal; font-display:swap;
+  src:url('../fonts/archivo-latin-wdth-normal.woff2') format('woff2'); }
+@font-face { font-family:'JetBrains Mono'; font-weight:100 800; font-style:normal; font-display:swap;
+  src:url('../fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); }
+
+* { box-sizing:border-box; }
+/* Any author display rule (#notice is flex) beats the UA's [hidden] rule, and
+   the element would then ignore hidden = true for good. */
+[hidden] { display:none !important; }
+html, body { height:100%; }
+body {
+  margin:0; background:var(--raised); color:var(--ink);
+  font:350 14px/20px var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+  /* The OS draws the title bar, so the page has no chrome of its own. No
+     min-width/height here: the window's min_size includes the title bar and
+     borders, so the page is smaller than it and #screen has to scroll. */
+  overflow:hidden;
+  display:flex; flex-direction:column;
+}
+/* "bolder" on a 350 body lands on 700; the design's emphasis is 500. */
+strong, b { font-weight:500; }
+#screen {
+  flex:1; min-height:0; display:flex; flex-direction:column; overflow:auto;
+  margin:0 var(--space-2) var(--space-2); background:var(--paper);
+  border:1px solid var(--line); border-radius:var(--radius-md); box-shadow:var(--shadow-sm);
+}
+
+:focus-visible {
+  outline:2px solid var(--focus); outline-offset:2px; border-radius:var(--radius-xs);
+}
+
+@keyframes eg-spin { to { transform:rotate(360deg); } }
+@keyframes om-bar { 0%{transform:translateX(-100%)} 100%{transform:translateX(320%)} }
+@keyframes om-glow { 0%,100%{box-shadow:0 0 0 0 var(--gold-soft)} 50%{box-shadow:0 0 0 4px var(--gold-soft)} }
+
+/* Under reduced-motion nothing loops -- the pan is still a pan, it just
+   stops sizzling. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration:0.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:0.001ms !important;
+  }
+}

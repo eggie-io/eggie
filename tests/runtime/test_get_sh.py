@@ -8,8 +8,12 @@ from pathlib import Path
 
 import pytest
 
+from host.core import constants
+from tests.runtime.test_branch_images import BOTH_NEW, NEW, OLD, build_line, ghcr
+
 ROOT = Path(__file__).resolve().parents[2]
 GET = ROOT / "runtime" / "install" / "get.sh"
+BRANCH_IMAGES = ROOT / "runtime" / "install" / "lib" / "branch-images.sh"
 IMAGE_VERSION = ROOT / "runtime" / "install" / "lib" / "image-version.sh"
 REPO = "https://example.invalid/eggie"
 
@@ -251,12 +255,14 @@ def test_an_archive_without_the_runtime_is_a_plain_failure(tmp_path):
     assert "no runtime/" in result.stderr
 
 
-def _archive(tmp_path: Path, ref: str, install_body: str, *, stack="services: {}\n") -> Path:
+def _archive(tmp_path: Path, ref: str, install_body: str, *, stack="services: {}\n", api=1) -> Path:
     import io
     tar_path = tmp_path / f"{ref}.tar.gz"
     with tarfile.open(tar_path, "w:gz") as tar:
         for name, body in {"runtime/install/install.sh": install_body,
                            "runtime/install/lib/image-version.sh": IMAGE_VERSION.read_text(),
+                           "runtime/install/lib/branch-images.sh": BRANCH_IMAGES.read_text(),
+                           "runtime/release.json": f'{{"api": {api}}}',
                            "runtime/stack.yml": stack}.items():
             data = body.encode()
             info = tarfile.TarInfo(name=f"eggie-{ref}/{name}")
@@ -267,7 +273,7 @@ def _archive(tmp_path: Path, ref: str, install_body: str, *, stack="services: {}
 
 def _update_run(tmp_path, *, installed="runtime-v0.1.0", latest="runtime-v0.2.0",
                 pull_code=0, install_code=0, update=True, tags=None, unreachable_release=None,
-                old_install_code=0, crashed_mid_swap=False, interrupted=False):
+                old_install_code=0, crashed_mid_swap=False, interrupted=False, **env):
     """Runs get.sh against a fake /opt/eggie with runtime-v0.1.0 installed."""
     root = tmp_path / "opt-eggie"
     (root / "runtime" / "install").mkdir(parents=True)
@@ -318,6 +324,7 @@ def _update_run(tmp_path, *, installed="runtime-v0.1.0", latest="runtime-v0.2.0"
     environ["EGGIE_RUNTIME_API"] = "1"
     if update:
         environ["EGGIE_RUNTIME_UPDATE"] = "1"
+    environ.update(env)
     result = subprocess.run(["bash", "-c", script], env=environ,
                             capture_output=True, text=True)
     docker = docker_log.read_text() if docker_log.exists() else ""
@@ -326,6 +333,91 @@ def _update_run(tmp_path, *, installed="runtime-v0.1.0", latest="runtime-v0.2.0"
 
 def test_an_update_to_the_ref_already_installed_changes_nothing(tmp_path):
     result, root, docker = _update_run(tmp_path, installed="runtime-v0.2.0", latest="runtime-v0.2.0")
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime" / "keep-me").exists()
+    assert "install.sh" not in result.stdout
+    assert docker == ""
+
+
+def _branch_update(tmp_path, *, update=True, head_api=1, built_api=1, install_code=0, remote=BOTH_NEW, **env):
+    """An update of a VM on dev that runs OLD's build. dev's head is one commit
+    ahead of NEW, the commit the newest images were built from."""
+    root = tmp_path / "opt-eggie"
+    (root / "runtime" / "install").mkdir(parents=True)
+    (root / "runtime" / "install" / "install.sh").write_text(
+        f'echo "old install.sh $*"\necho "$1" > "{root}/runtime.version"\n')
+    (root / "runtime.version").write_text("dev\n")
+    (root / "runtime.build").write_text(build_line(OLD))
+
+    def install_sh(name):
+        return (f'echo "install.sh of {name}: $*"\nrm -f "{root}/runtime.version"\n'
+                f'[ {install_code} = 0 ] || exit {install_code}\necho "$1" > "{root}/runtime.version"\n')
+    head = _archive(tmp_path, "dev", install_sh("head"), api=head_api)
+    built = _archive(tmp_path, NEW, install_sh("built"), api=built_api)
+    fake_docker = tmp_path / "docker"
+    fake_docker.write_text("#!/bin/sh\nexit 0\n")
+    fake_docker.chmod(0o755)
+    ghcr(tmp_path, remote=remote, other_urls=(
+        f'case "$*" in */archive/{NEW}.tar.gz*) cp "{built}" "$4" ;; *) cp "{head}" "$4" ;; esac'))
+    environ = _bin(tmp_path, dpkg="exit 0\n", git=_git_listing(tmp_path, ["runtime-v0.1.0"]))
+    for name in ("EGGIE_RUNTIME_REPAIR", "EGGIE_RUNTIME_URL", "EGGIE_IMAGE_VERSION"):
+        environ.pop(name, None)
+    environ.update(EGGIE_RUNTIME_REF="dev", EGGIE_RUNTIME_API="1",
+                   EGGIE_RUNTIME_UPDATE="1" if update else "", **env)
+    script = (GET.read_text().replace("/opt/eggie", str(root))
+              .replace("/usr/bin/docker", str(fake_docker)))
+    return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True), root
+
+
+def test_a_branch_is_installed_at_the_commit_its_images_were_built_from(tmp_path):
+    result, root = _branch_update(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "install.sh of built: dev" in result.stdout
+    assert "of head" not in result.stdout
+    assert (root / "runtime.version").read_text().strip() == "dev"
+    assert (root / "runtime.build").read_text() == build_line(NEW)
+
+
+def test_a_branch_whose_images_name_no_commit_is_installed_at_its_head(tmp_path):
+    result, root = _branch_update(tmp_path, remote={"eggie-api:dev": None, "eggie-web:dev": None})
+    assert result.returncode == 0, result.stderr
+    assert "install.sh of head: dev" in result.stdout
+    assert (root / "runtime.build").read_text() == build_line(None)
+
+
+def test_a_failed_branch_update_is_not_recorded_so_it_is_tried_again(tmp_path):
+    result, root = _branch_update(tmp_path, install_code=3)
+    assert result.returncode == 3
+    assert "old install.sh dev" in result.stdout
+    assert (root / "runtime.build").read_text() == build_line(OLD)
+
+
+def test_a_branch_update_stops_at_an_api_the_host_does_not_accept(tmp_path):
+    result, root = _branch_update(tmp_path, built_api=2)
+    assert result.returncode != 0
+    assert "speaks API 2" in result.stderr
+    assert "install.sh" not in result.stdout
+    assert (root / "runtime.version").read_text().strip() == "dev"
+
+
+def test_a_branch_named_by_hand_is_installed_whatever_api_it_speaks(tmp_path):
+    result, root = _branch_update(tmp_path, update=False, built_api=2)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.build").read_text() == build_line(NEW)
+
+
+def test_leaving_a_branch_for_a_release_forgets_its_build(tmp_path):
+    (tmp_path / "opt-eggie").mkdir()
+    (tmp_path / "opt-eggie" / "runtime.build").write_text(build_line(OLD))
+    result = _run_main(tmp_path, tmp_path / "opt-eggie")
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "opt-eggie" / "runtime.build").exists()
+
+
+def test_an_update_naming_the_installed_release_still_changes_nothing(tmp_path):
+    result, root, docker = _update_run(
+        tmp_path, installed="runtime-v0.2.0", latest="runtime-v0.2.0",
+        EGGIE_RUNTIME_REF="runtime-v0.2.0")
     assert result.returncode == 0, result.stderr
     assert (root / "runtime" / "keep-me").exists()
     assert "install.sh" not in result.stdout
@@ -536,3 +628,72 @@ def test_a_service_url_that_is_not_plain_https_is_refused_before_installing(tmp_
     assert "EGGIE_CLOUD_URL must be an https URL" in result.stderr
     assert not (root / "site.env").exists()
     assert "install.sh args" not in result.stdout
+
+
+def _failed_install(tmp_path, *, blocked: dict, install_code=1, status="000"):
+    """An install.sh that fails, with curl failing for each host in `blocked` (host -> curl code)
+    after printing `status`, the HTTP status it got."""
+    ref = "runtime-v0.1.0"
+    tar_path = _archive_with_install_sh(
+        tmp_path, ref, f'#!/usr/bin/env bash\necho "E: broken" >&2\nexit {install_code}\n')
+    cases = "".join(f"*://{host}*) printf {status}; exit {code} ;;\n" for host, code in blocked.items())
+    curl = ('for a in "$@"; do case "$a" in\n'
+            f'*/archive/*) cp "{tar_path}" "$4"; exit 0 ;;\n{cases}esac; done\n')
+    environ = _bin(tmp_path, dpkg="exit 0\n", curl=curl, git=_git_listing(tmp_path, [ref]))
+    for name in ("EGGIE_RUNTIME_REF", "EGGIE_RUNTIME_REPAIR", "EGGIE_RUNTIME_API",
+                 "EGGIE_RUNTIME_UPDATE", "EGGIE_SITE_HOST", "EGGIE_SITE_DOMAIN"):
+        environ.pop(name, None)
+    root = tmp_path / "opt-eggie"
+    root.mkdir()
+    script = GET.read_text().replace("/opt/eggie", str(root))
+    return subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True)
+
+
+def test_a_failed_install_names_only_the_sites_it_cannot_reach(tmp_path):
+    result = _failed_install(tmp_path, blocked={
+        "ghcr.io": 60, "deb.nodesource.com": 6, "cli.github.com": 6})
+    assert result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+    assert "E: broken" in result.stderr
+    # Last, where the event and the update's status line look for the cause.
+    assert result.stderr.splitlines()[-1] == (
+        "could not reach ghcr.io (certificate not trusted); "
+        "cli.github.com, deb.nodesource.com (name not found)")
+
+
+def test_a_failed_install_with_every_site_reachable_keeps_its_own_code(tmp_path):
+    result = _failed_install(tmp_path, blocked={}, install_code=3)
+    assert result.returncode == 3
+    assert "could not reach" not in result.stderr
+
+
+def test_a_site_that_answers_too_slowly_is_not_called_blocked(tmp_path):
+    result = _failed_install(tmp_path, blocked={"github.com": 28}, status="200")
+    assert result.returncode == 1
+    assert "could not reach" not in result.stderr
+
+
+def test_a_machine_with_no_network_fits_the_updates_status_line(tmp_path):
+    # update-now.sh keeps 300 characters.
+    result = _failed_install(tmp_path, blocked={"": 6})
+    line = result.stderr.splitlines()[-1]
+    assert line.endswith("(name not found)") and len(line) <= 300
+
+
+def test_without_curl_no_site_is_blamed(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = subprocess.run(
+        ["/bin/bash", "-c", f'source "{GET}" && PATH="{empty}" && unreachable_sites'],
+        capture_output=True, text=True)
+    assert (result.returncode, result.stdout) == (0, "")
+
+
+def test_a_run_that_fails_before_the_update_lock_leaves_the_other_runs_stack_alone(tmp_path):
+    root = tmp_path / "opt-eggie"
+    root.mkdir()
+    (root / "stack.next.yml").write_text("theirs")
+    environ = _bin(tmp_path, dpkg="exit 0\n", curl="exit 0\n", flock="exit 1\n")
+    script = GET.read_text().replace("/opt/eggie", str(root))
+    result = subprocess.run(["bash", "-c", script], env=environ, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert (root / "stack.next.yml").read_text() == "theirs"

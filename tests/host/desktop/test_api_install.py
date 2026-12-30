@@ -153,7 +153,7 @@ def test_a_dead_end_reports_as_preflight_with_its_checks_code(tmp_path, events):
 
 def test_a_failed_step_reason_leaves_without_user_name_home_path_or_email(tmp_path, events,
                                                                         monkeypatch):
-    import host.desktop.api as api_mod
+    import host.desktop.api.install as api_mod
 
     monkeypatch.setattr(api_mod, "who", lambda: {"home": r"C:\Users\ana", "user": "ana",
                                                  "host": "ANA-PC"})

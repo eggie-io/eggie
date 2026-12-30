@@ -18,5 +18,6 @@
 button.eye { margin-right: calc(var(--space-2) * -1); color: var(--ink-2); }
 .hint, .error { margin: 0; font-size: 12px; line-height: 16px; }
 .hint { color: var(--ink-2); }
+.warning { color: var(--warning); }
 .hint strong { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
 .error { color: var(--danger); }

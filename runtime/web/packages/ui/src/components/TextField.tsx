@@ -10,6 +10,7 @@ export function TextField({
   value,
   onChange,
   hint,
+  warning,
   error,
   autoFocus = false,
   placeholder,
@@ -20,6 +21,7 @@ export function TextField({
   value: string;
   onChange: (value: string) => void;
   hint?: ReactNode;
+  warning?: ReactNode;
   error?: string;
   autoFocus?: boolean;
   placeholder?: string;
@@ -28,7 +30,7 @@ export function TextField({
 }) {
   const id = useId();
   const [shown, setShown] = useState(true);
-  const note = error ?? hint;
+  const note = error ?? warning ?? hint;
   const invalid = error !== undefined;
   return (
     <div className={s.field}>
@@ -59,7 +61,7 @@ export function TextField({
         )}
       </div>
       {note && (
-        <p id={`${id}-note`} className={invalid ? s.error : s.hint} role={invalid ? "alert" : undefined}>
+        <p id={`${id}-note`} className={invalid ? s.error : cx(s.hint, warning !== undefined && s.warning)} role={invalid ? "alert" : undefined}>
           {note}
         </p>
       )}

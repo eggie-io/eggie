@@ -62,6 +62,8 @@ a bare `docker build runtime/web` fails. Release versioning is in `runtime/CLAUD
     the list and the project page (`waiting`/`setup` drive `HandoffCard.tsx`; mock `?scenario=handoff-new`,
     `-github`, `-folder`). `projects/slugify.ts` mirrors the API's `_slug`; both read
     `tests/fixtures/slugify-cases.json`.
+    `screens/ProjectNameField.tsx` is the name field for a new project (New project, Bring in from
+    GitHub): it previews the slug and says when `projects/nameFit.ts` finds letters it would lose.
   - `uploads/queue.ts` owns the chunked-upload protocol (resume at the API's offset, busy retry on
     the last chunk, hold on `disk_full`) with no React in it. One instance lives above the router in
     `uploads/QueueProvider.tsx`, so uploads continue across screens but stop when the page closes.

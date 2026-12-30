@@ -12,8 +12,10 @@ holds what is published. Two things on `main` reach users the moment they are me
 release: `runtime/install/get.sh` (every app and VM runs it) and whatever a release workflow is
 run on. That is why nothing untested goes there.
 
-In Actions, **Run workflow** offers `dev` first, because it is the default branch. **Release
-runtime** and **Release app** are run on `main`: pick it in the box. They refuse any other branch.
+In Actions, **Run workflow** offers `dev` first, because it is the default branch. Leave it as it
+is: **Release runtime** and **Release app** always release `main`. Started on `dev`, they start
+themselves again on `main` (a second run in the list) and build nothing from `dev`. They refuse any
+other branch.
 
 1. **Merge into `dev`.** CI runs as it does for `main`.
 2. **Use it.** Every merge that touches the runtime is built and pushed as the `dev` images
@@ -84,7 +86,7 @@ offering it.
 
 ## Cut a runtime release
 
-GitHub → **Actions** → **Release runtime** → **Run workflow** on `main`, version `X.Y.Z`.
+GitHub → **Actions** → **Release runtime** → **Run workflow**, version `X.Y.Z`. It releases `main`.
 
 It runs the Python and web tests, freezes the skills (below), builds and pushes `eggie-api` and
 `eggie-web` for amd64 and arm64 as `X.Y.Z`, then creates `runtime-vX.Y.Z`. The tag is the only place the version lives:
@@ -123,7 +125,7 @@ merge them.
 1. `version` in `pyproject.toml` and `APP_VERSION` in `host/core/constants.py` already say
    `X.Y.Z`: they were bumped on `dev` after the previous release, and the candidates were built
    from them.
-2. GitHub → **Actions** → **Release app** → **Run workflow** on `main`, version `X.Y.Z`.
+2. GitHub → **Actions** → **Release app** → **Run workflow**, version `X.Y.Z`. It releases `main`.
 
 A release candidate is the same workflow, started by **Release candidate** on `dev`
 (`release-candidate.yml` calls `release-app.yml`). `scripts/ci/app_release.py plan` decides what a

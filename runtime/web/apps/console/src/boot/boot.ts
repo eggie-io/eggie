@@ -112,8 +112,8 @@ async function signIn(api: Api, healthApi: unknown, handoff: string | null): Pro
 // Shorter than a handoff code's 60 s life, so the code still works after the wait.
 export const START_GRACE_MS = 30_000;
 
-// Repeated boots of one page: they keep the handoff code until the API could
-// take it, and stop calling the kitchen "starting" once it had its time.
+// Repeated boots of one page: they keep the handoff code while the kitchen is
+// starting, and stop calling it "starting" once it had its time.
 export function createBoot({
   fetch,
   handoff,
@@ -135,6 +135,8 @@ export function createBoot({
       return result;
     }
     silentSince ??= began;
-    return now() - silentSince < START_GRACE_MS ? result : { kind: "notAnswering" };
+    if (now() - silentSince < START_GRACE_MS) return result;
+    code = null;
+    return { kind: "notAnswering" };
   };
 }

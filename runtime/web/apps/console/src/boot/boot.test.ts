@@ -210,6 +210,16 @@ describe("createBoot", () => {
     expect(await run()).toMatchObject({ kind: "notAnswering" });
   });
 
+  it("does not present a stale code after a long silence", async () => {
+    const { routes, clock, run } = kitchen();
+    await run();
+    clock.ms = START_GRACE_MS;
+    await run();
+    routes["GET /api/health"] = HEALTHY;
+    // Not handoff_spent: a site then signs in again by itself.
+    expect(await run()).toMatchObject({ kind: "signedOut", reason: "not_signed_in" });
+  });
+
   it("gives a kitchen that answered in between its full time again", async () => {
     const { routes, clock, run } = kitchen();
     await run();

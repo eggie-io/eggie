@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DESKTOP = ROOT / "host" / "desktop" / "ui" / "app.css"
+DESKTOP = ROOT / "host" / "desktop" / "ui" / "shared" / "tokens.css"
 CONSOLE = ROOT / "runtime" / "web" / "packages" / "ui" / "src" / "tokens.css"
 DARK = "@media (prefers-color-scheme: dark)"
 

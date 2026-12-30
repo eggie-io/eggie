@@ -1,0 +1,48 @@
+<!-- Two states: waiting for the payment to make the kitchen, then its setup rows. -->
+<template data-screen="kitchen:setup">
+  <div class="shell">
+    <header class="shell-head"><span class="brand-mark" aria-hidden="true"></span>Eggie</header>
+    <section class="shell-body kitchen" data-when="waiting">
+      <div class="kitchen-head">
+        <span class="wait-status"><span class="spinner spinner-sm" aria-hidden="true"></span>Waiting for you in the browser</span>
+        <h1 class="kitchen-title">Finish paying in your browser</h1>
+        <p class="lede">We opened <span class="mono">app.eggie.io</span> for you. This window carries on
+          by itself when the payment is done.</p>
+      </div>
+      <div class="row">
+        <button class="btn-secondary" data-action="open-checkout-page">Open the page again<span class="ic ic-external" aria-hidden="true"></span></button>
+        <button class="btn-secondary" data-action="checkout-back">Back</button>
+      </div>
+    </section>
+    <section class="shell-body kitchen kitchen-setup" data-when="setting_up">
+      <div class="kitchen-head">
+        <h1 class="kitchen-title">Getting <span data-field="title"></span> ready</h1>
+        <p class="lede">About two minutes. When it’s ready we ask which coding agent you use.</p>
+      </div>
+      <div class="setup-col">
+        <p class="setup-paid" data-when="paid_price"><span class="ic ic-check-circle" aria-hidden="true"></span>
+          <span>Paid · <span data-field="paid_size"></span> · <span data-field="paid_price"></span> a month</span></p>
+        <div class="setup-card">
+          <div class="setup-card-head"><span data-setup-current></span>
+            <span class="setup-count"><span data-field="steps_done"></span> of 5 done</span></div>
+          <div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="5"><span data-setup-bar></span></div>
+          <ol class="rows setup-rows" data-setup-rows>
+            <li class="row-step"><span class="mark"></span><span class="label">Issuing certificate</span><span class="state"></span></li>
+            <li class="row-step"><span class="mark"></span><span class="label">Creating server</span><span class="state"></span></li>
+            <li class="row-step"><span class="mark"></span><span class="label">Waiting for an address</span><span class="state"></span></li>
+            <li class="row-step"><span class="mark"></span><span class="label">Publishing DNS</span><span class="state"></span></li>
+            <li class="row-step"><span class="mark"></span><span class="label">Starting Eggie</span><span class="state"></span></li>
+          </ol>
+        </div>
+      </div>
+      <p class="hint" data-field="offline"></p>
+      <div class="setup-foot">
+        <span class="hint"><span data-when="where_line"><span data-field="where_line"></span> · </span>You can close this window.</span>
+        <span class="row">
+          <button class="btn-primary" data-action="open-kitchen-page" data-when="failed">Open in the web app<span class="ic ic-external" aria-hidden="true"></span></button>
+          <button class="btn-secondary" data-action="go-home">Back to kitchens</button>
+        </span>
+      </div>
+    </section>
+  </div>
+</template>

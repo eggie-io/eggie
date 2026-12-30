@@ -1,0 +1,9 @@
+/* 3b, 3d: one column like 1e. */
+
+.connect-foot { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; }
+.connect-foot details.log { flex:1; min-width:240px; margin-top:0; padding:6px 14px; }
+.connect-foot .row { margin-left:auto; gap:8px; }
+.connect-foot .btn-primary, .connect-foot .btn-secondary { height:var(--control-md); padding:0 16px; font-size:14px; }
+.paused {
+  display:flex; align-items:center; gap:8px; font:500 13px/18px var(--font-sans); color:var(--warning);
+}

@@ -1,0 +1,70 @@
+/* Layout: window padding 40/48, card padding 16-22, gaps 10-14 within a
+   group, 22-28 between groups. */
+.pad {
+  padding:48px 40px; display:flex; flex-direction:column; gap:24px;
+  flex:1; min-height:0;
+}
+.pad.centered { justify-content:center; align-items:center; text-align:center; }
+.centered > div { display:flex; flex-direction:column; align-items:center; gap:24px; }
+.centered .row { justify-content:center; }
+.pad-fill { padding-bottom:28px; }
+
+.centered .bar { max-width:360px; }
+.pad > .lede, .pad > .alert, .pad > .choice, .pad > details.log { max-width:560px; }
+.pad > .alert, .pad > details.log { width:100%; }
+
+.brand-mark {
+  flex:none; width:.76em; height:.92em; background:currentColor;
+  -webkit-mask:url('../logo.svg') center / contain no-repeat; mask:url('../logo.svg') center / contain no-repeat;
+}
+
+/* 1c and Home: a header above the page card instead of one card for the whole page. */
+#screen:has(> .shell) { margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
+.shell { flex:1 0 auto; display:flex; flex-direction:column; }
+.shell-head {
+  flex:none; height:48px; display:flex; align-items:center; gap:8px; padding:0 32px 0 30px;
+  font:400 15px/1 var(--font-sans); font-variation-settings:var(--font-wide); color:var(--ink);
+}
+.shell-head .brand-mark { width:18px; height:18px; }
+.shell-body {
+  flex:1 0 auto; margin:0 var(--space-2) var(--space-2); background:var(--paper);
+  border:1px solid var(--line); border-radius:var(--radius-md); box-shadow:var(--shadow-sm);
+}
+
+.home-title {
+  margin:0; font:400 28px/34px var(--font-sans); font-variation-settings:var(--font-wide);
+  letter-spacing:-.02em; color:var(--ink);
+}
+.home-sub { margin:0; font:350 14px/20px var(--font-sans); color:var(--ink-2); }
+.home-offline {
+  display:flex; align-items:center; gap:var(--space-3); padding:8px 8px 8px 14px;
+  border-radius:10px; background:var(--warning-soft);
+}
+.home-offline > .ic { color:var(--warning); }
+.home-offline p { margin:0; flex:1; min-width:0; overflow-wrap:anywhere; font:350 13px/18px var(--font-sans); color:var(--ink); }
+.home-offline .btn-sm { flex:none; }
+
+/* 1d, 1e: one column in the page card, like the frames' 160px gutters. */
+.kitchen {
+  display:flex; flex-direction:column; gap:22px; padding:28px 160px;
+  justify-content:center; /* fallback for engines without `safe` */
+  justify-content:safe center;
+}
+.kitchen-head { display:flex; flex-direction:column; gap:8px; }
+.kitchen-title {
+  margin:0; font:200 32px/38px var(--font-sans); font-variation-settings:var(--font-wide);
+  letter-spacing:-.025em; color:var(--ink); overflow-wrap:anywhere;
+}
+.kitchen .alert .btn-secondary { flex:none; height:var(--control-md); font-size:14px; }
+
+.kitchen-setup { gap:28px; }
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .shell-head { height:40px; }
+  .kitchen, .kitchen-setup { gap:12px; padding:10px 40px; }
+  .kitchen-head { gap:4px; }
+  .kitchen-title { font-size:28px; line-height:34px; }
+  .kitchen .lede { font-size:15px; line-height:22px; }
+  .home-title { font-size:24px; line-height:30px; }
+}

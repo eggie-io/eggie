@@ -1,0 +1,32 @@
+/* Checkboxes with a description, and labelled fields. */
+
+.choice {
+  display:grid; grid-template-columns:auto 1fr; column-gap:12px; row-gap:2px;
+  align-items:start; cursor:pointer;
+}
+.choice input {
+  appearance:none; margin:2px 0 0; width:18px; height:18px; position:relative; cursor:pointer;
+  border-radius:var(--radius-xs); background:var(--paper); border:1.5px solid var(--line-input);
+  transition:background-color 120ms ease, border-color 120ms ease;
+}
+.choice input:checked { background:var(--accent); border-color:var(--accent); }
+.choice input:checked::after {
+  content:''; position:absolute; inset:0; background:var(--on-accent);
+  -webkit-mask:var(--i-check) center/14px no-repeat; mask:var(--i-check) center/14px no-repeat;
+}
+.choice b { font:500 15px/22px var(--font-sans); color:var(--ink); }
+.choice .check-desc { grid-column:2; font:350 13px/18px var(--font-sans); color:var(--ink-2); }
+
+.field { display:flex; flex-direction:column; gap:8px; }
+.field-name { max-width:420px; gap:6px; }
+.field label, .field-label { font:500 13px/18px var(--font-sans); color:var(--ink); }
+.field-name input {
+  height:var(--control-lg); padding:0 12px; border-radius:8px; border:1px solid var(--line-input);
+  background:var(--paper); font:400 15px var(--font-sans); color:var(--ink);
+}
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .field { gap:4px; }
+  .field-name input { height:var(--control-md); }
+}

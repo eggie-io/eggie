@@ -1,0 +1,23 @@
+/* Text styles. */
+
+.display {
+  font:200 44px/50px var(--font-sans); font-variation-settings:var(--font-wide);
+  letter-spacing:-0.02em; margin:0; color:var(--ink);
+}
+.title {
+  font:400 28px/34px var(--font-sans); font-variation-settings:var(--font-wide);
+  letter-spacing:-0.01em; margin:0; color:var(--ink);
+}
+.lede {
+  font:350 16px/24px var(--font-sans); margin:0; color:var(--ink-2); max-width:56ch;
+}
+.hint {
+  font:350 13px/18px var(--font-sans); color:var(--ink-2); margin:0;
+}
+.hint:empty { display:none; }
+.overline {
+  font:500 11px/16px var(--font-sans);
+  letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2);
+}
+
+.mono { font:400 15px var(--font-mono); color:var(--ink); }

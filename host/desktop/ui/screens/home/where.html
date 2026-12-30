@@ -1,0 +1,45 @@
+<template data-screen="where">
+  <div class="shell">
+    <header class="shell-head"><span class="brand-mark" aria-hidden="true"></span>Eggie</header>
+    <section class="shell-body where">
+      <div class="where-head">
+        <span class="signed-in" data-when="email"><span class="ic ic-check-circle" aria-hidden="true"></span><span>Signed in as <span data-field="email"></span></span></span>
+        <h1 class="where-title">Where should your projects live?</h1>
+        <p class="lede">Pick one to start. You can add the other one any time.</p>
+      </div>
+      <div class="where-tiles">
+        <article class="where-tile">
+          <div class="where-art where-art-cloud" aria-hidden="true">
+            <span class="where-kind"><span class="ic ic-cloud"></span>Cloud</span>
+            <span class="where-lockup"><span class="brand-mark"></span>eggie</span>
+            <dl class="where-facts"><dt>region</dt><dd>Europe</dd><dt>size</dt><dd>Small</dd></dl>
+          </div>
+          <div class="where-text">
+            <div><h2>In the cloud</h2>
+              <p>Your own small server. Open projects from any device and share links that keep
+                working when this computer is off.</p></div>
+            <ul class="checks"><li><span class="ic ic-check" aria-hidden="true"></span>Nothing else to install here</li>
+              <li data-from-price hidden><span class="ic ic-check" aria-hidden="true"></span><span>From <span data-field="from_price"></span> a month</span></li></ul>
+            <div class="where-cta"><button class="btn-primary" data-action="new-kitchen">Create a cloud kitchen</button></div>
+          </div>
+        </article>
+        <article class="where-tile">
+          <div class="where-art where-art-local" aria-hidden="true">
+            <span class="where-kind"><span class="ic ic-terminal"></span>This computer</span>
+            <span class="where-lockup"><span class="brand-mark"></span>eggie</span>
+            <dl class="where-facts"><dt>runs on</dt><dd>this computer</dd><dt>storage</dt><dd>your own disk</dd>
+              <dt>price</dt><dd>$0 forever</dd></dl>
+          </div>
+          <div class="where-text">
+            <div><h2>On this computer</h2>
+              <p>A small Linux computer inside this one. Free.</p></div>
+            <ul class="checks"><li><span class="ic ic-check" aria-hidden="true"></span>Free</li>
+              <li><span class="ic ic-check" aria-hidden="true"></span>About 10 GB and 5–10 minutes to set up</li></ul>
+            <div class="where-cta"><button class="btn-secondary" data-action="start-install">Set up on this computer</button></div>
+          </div>
+        </article>
+      </div>
+      <p class="hint">Made a cloud kitchen on app.eggie.io already? It shows up here by itself.</p>
+    </section>
+  </div>
+</template>

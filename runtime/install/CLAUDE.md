@@ -11,7 +11,7 @@ That is why work lands on `dev` first: a VM on the dev channel installs and upda
 copy, so a change is tried there before `main` serves it. `boot-update.sh` does the swap from
 `main` to the branch, because the desktop app names `main`'s URL whatever is installed.
 Keep backward compatible: its env vars (`EGGIE_RUNTIME_REPO`, `EGGIE_RUNTIME_REF`,
-`EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
+`EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_RUNTIME_BY_APP`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
 persisted to `/opt/eggie/site.env`), `EGGIE_CLOUD_URL`/`EGGIE_WEB_URL` (site mode only, the creating service's
 addresses, https, persisted to `site.env`)), the marker path
 `/opt/eggie/runtime.version`, and its exit semantics.
@@ -21,7 +21,10 @@ tag by `sort -V`, filtered to `EGGIE_RUNTIME_API` when set — the newest tag wh
 `runtime/release.json` declares an accepted `api`) → download that ref's tarball → replace
 `/opt/eggie/runtime/` with its `runtime/` → run `install/install.sh <ref> [--repair]`. Every
 install also writes `/opt/eggie/runtime.env` (`EGGIE_RUNTIME_URL`, `EGGIE_RUNTIME_REPO`), the
-source a later update reads. The whole flow — install, repair and update alike — runs under
+source a later update reads; an update writes it only once it succeeded.
+`EGGIE_RUNTIME_BY_APP=1` with a branch leaves its name in `/opt/eggie/runtime.by-app`: a release
+candidate of the desktop app moved this VM, so the public app may move it back. A release install
+removes the file, and so does a person naming the ref themselves (no update mode). The whole flow — install, repair and update alike — runs under
 `flock /opt/eggie/update.lock`, so a host-started update and the boot unit can't interleave.
 
 Any failure ends in `on_exit`, which asks the sites an install downloads from (`unreachable_sites`)

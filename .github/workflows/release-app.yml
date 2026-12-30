@@ -1,7 +1,9 @@
 name: Release app
 
-# A public release: Actions → Release app → Run workflow, on main, with the
-# version already bumped in pyproject.toml and host/core/constants.py.
+# A public release: Actions → Release app → Run workflow, with the version
+# already bumped in pyproject.toml and host/core/constants.py. It is always made
+# from main: a run on dev, which GitHub offers first as the default branch, only
+# starts this workflow again on main.
 # A release candidate: Actions → Release candidate (release-candidate.yml),
 # on dev. It calls this file with candidate: true, which builds the same
 # signed installers under app-vX.Y.Z-rc.N as a pre-release: installed apps and
@@ -32,7 +34,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  start-on-main:
+    if: github.ref == 'refs/heads/dev' && !inputs.candidate
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh workflow run release-app.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"
+          echo "Started on main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/release-app.yml" >> "$GITHUB_STEP_SUMMARY"
+
+  # The builds need this job, so a run that only starts the other skips them too.
   check:
+    if: github.ref != 'refs/heads/dev' || inputs.candidate
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}

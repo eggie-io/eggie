@@ -1,6 +1,8 @@
 name: Release runtime
 
-# Actions → Release runtime → Run workflow, on main, with the new version.
+# Actions → Release runtime → Run workflow, with the new version. The release is
+# always made from main: a run on dev, which GitHub offers first as the default
+# branch, only starts this workflow again on main.
 # The tag is pushed last: VMs install a tag as soon as they see it, so its
 # images must already be on ghcr.
 on:
@@ -15,7 +17,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  start-on-main:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh workflow run release-runtime.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"
+          echo "Started on main: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/release-runtime.yml" >> "$GITHUB_STEP_SUMMARY"
+
   release:
+    if: github.ref != 'refs/heads/dev'
     runs-on: ubuntu-latest
     permissions:
       contents: write

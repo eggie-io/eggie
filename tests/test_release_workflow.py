@@ -43,3 +43,15 @@ def test_a_workflow_called_for_a_release_gets_the_signing_secrets():
     jobs = yaml.safe_load((WORKFLOWS / "release-candidate.yml").read_text())["jobs"].values()
     calls = [job for job in jobs if "release-app.yml" in job.get("uses", "")]
     assert calls and all(job.get("secrets") == "inherit" for job in calls)
+
+
+def test_the_candidate_button_allows_every_permission_the_called_workflow_asks_for():
+    # GitHub refuses the whole run otherwise, even for a job that is skipped.
+    caller = yaml.safe_load((WORKFLOWS / "release-candidate.yml").read_text())["jobs"]["candidate"]
+    called = yaml.safe_load((WORKFLOWS / "release-app.yml").read_text())
+    rank = {"none": 0, "read": 1, "write": 2}
+    asked = [called["permissions"]] + [job.get("permissions", {}) for job in called["jobs"].values()]
+    assert any(asked)
+    for permissions in asked:
+        for scope, level in permissions.items():
+            assert rank[level] <= rank[caller["permissions"].get(scope, "none")], scope

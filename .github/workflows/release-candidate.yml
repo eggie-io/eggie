@@ -17,7 +17,9 @@ jobs:
     # Without this the release environment's signing secrets arrive empty in the
     # called workflow, with no error, although its jobs name the environment.
     secrets: inherit
-    # The called workflow can use at most this; its publish job creates the
-    # pre-release.
+    # The called workflow can use at most this, and GitHub refuses the whole run
+    # if any of its jobs asks for more, a skipped one included. Its publish job
+    # creates the pre-release; actions is for start-on-main, skipped here.
     permissions:
       contents: write
+      actions: write

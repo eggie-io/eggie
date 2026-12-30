@@ -64,10 +64,7 @@ USER api
 
 EXPOSE 39099
 
-# python:3.12-slim has no curl/wget worth relying on; /health is designed to
-# answer even when the Docker socket is unreachable, so a failing healthcheck
-# means the API process itself is down, not that a project failed to start.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/health' % os.environ.get('EGGIE_API_PORT', '39099'), timeout=3)"
+# No HEALTHCHECK: Traefik would route /api only after Docker's first check,
+# seconds after the API already answers.
 
 CMD ["python", "-m", "eggie_api"]

@@ -12,6 +12,7 @@ export type BootResult = { site?: string | null; webApp?: string | null } & (
   | { kind: "needsAccount" }
   | { kind: "signedOut"; reason: SignedOutReason }
   | { kind: "needsUpdate"; apiVersion: number | null }
+  | { kind: "starting" }
   | { kind: "notAnswering" }
   | { kind: "wrongHost" }
 );
@@ -63,7 +64,9 @@ export async function boot({
   try {
     health = await api.get<{ api?: unknown; site?: unknown; web_app?: unknown }>("/api/health");
   } catch (error) {
-    return isWrongHost(error) ? { kind: "wrongHost" } : { kind: "notAnswering" };
+    // Until Traefik has a route to the API, the page's own server answers
+    // /api with index.html, so any strange answer here may be a start.
+    return isWrongHost(error) ? { kind: "wrongHost" } : { kind: "starting" };
   }
   const site = typeof health?.site === "string" && health.site !== "" ? health.site : null;
   const webApp = typeof health?.web_app === "string" && health.web_app !== "" ? health.web_app : null;
@@ -104,4 +107,36 @@ async function signIn(api: Api, healthApi: unknown, handoff: string | null): Pro
     }
     return isWrongHost(error) ? { kind: "wrongHost" } : { kind: "notAnswering" };
   }
+}
+
+// Shorter than a handoff code's 60 s life, so the code still works after the wait.
+export const START_GRACE_MS = 30_000;
+
+// Repeated boots of one page: they keep the handoff code while the kitchen is
+// starting, and stop calling it "starting" once it had its time.
+export function createBoot({
+  fetch,
+  handoff,
+  now = Date.now,
+}: {
+  fetch: typeof globalThis.fetch;
+  handoff: string | null;
+  now?: () => number;
+}): () => Promise<BootResult> {
+  let code = handoff;
+  let silentSince: number | null = null;
+
+  return async () => {
+    const began = now();
+    const result = await boot({ fetch, handoff: code });
+    if (result.kind !== "starting") {
+      code = null;
+      silentSince = null;
+      return result;
+    }
+    silentSince ??= began;
+    if (now() - silentSince < START_GRACE_MS) return result;
+    code = null;
+    return { kind: "notAnswering" };
+  };
 }

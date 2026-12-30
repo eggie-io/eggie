@@ -14,6 +14,7 @@ export const SCENARIOS = [
   "handoff-spent",
   "old-api",
   "down",
+  "starting",
   "lost-mid-use",
   "wrong-host",
   "uploads",
@@ -723,6 +724,7 @@ export function handlersFor(scenario: Scenario) {
       return HttpResponse.json({ job_id: startJob(target, action).job_id }, { status: 202 });
     });
 
+  const upAt = Date.now() + 5000;
   const offered = scenario === "update-available" || scenario === "update-failed" || scenario === "updating";
   let runtimeUpdate = {
     installed: "0.2.0",
@@ -745,6 +747,8 @@ export function handlersFor(scenario: Scenario) {
     }),
     http.get("/api/health", () => {
       if (scenario === "down") return HttpResponse.error();
+      // What nginx answers for /api while Traefik has no route to the API.
+      if (scenario === "starting" && Date.now() < upAt) return HttpResponse.html("<!doctype html>");
       if (scenario === "wrong-host") return refuse("forbidden_host", "this address isn't allowed", 403);
       return HttpResponse.json({
         status: "ok",

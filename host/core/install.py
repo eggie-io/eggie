@@ -590,6 +590,7 @@ _CODE_ACTIONS = {
 def default_steps(provider, *, cache_dir, template_dir: Path, domain,
                   exe_path: str, reopen_after_dead_end: bool = True) -> list[Step]:
     from .download import fetch
+    from .runtime_update import follow_app
 
     # None when the VM platform fetches its own guest image -- Lima names it in
     # eggie.yaml and limactl caches it. There is then no rootfs for the host to
@@ -672,6 +673,7 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
 
     def first_bootstrap():
         _bootstrap(provider)
+        follow_app(provider)
         if restart_owed.exists():
             restart_new_vm(provider)
             restart_owed.unlink()
@@ -737,11 +739,14 @@ def reconnect_runtime(provider):
 
 
 def update_runtime(provider):
-    """Move the VM to the newest release speaking an API this host supports."""
+    """Move the VM to the newest release speaking an API this host supports, or
+    a VM on a branch to that branch's newest build: only follow_app leaves one."""
     from host.client import ApiClient
     from .bootstrap import bootstrap
+    from .runtime_update import installed_ref, is_release
 
-    bootstrap(provider, update=True)
+    installed = installed_ref(provider)
+    bootstrap(provider, update=True, ref="" if is_release(installed) else installed)
     return ApiClient.for_provider(provider)
 
 

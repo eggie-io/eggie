@@ -17,6 +17,9 @@ APP_VERSION = "0.3.6"
 # stamps it into the checkout it builds (scripts/ci/app_release.py). Always
 # empty in the repository, which tests/host/test_app_version.py holds.
 APP_CANDIDATE = ""
+# The branch whose runtime this app brings: "dev" in a candidate built from dev,
+# stamped with the line above. Empty means the newest public release.
+APP_RUNTIME_REF = ""
 # What the app calls itself: "0.3.6", or "0.3.6-rc.1" for a candidate.
 APP_FULL_VERSION = f"{APP_VERSION}-{APP_CANDIDATE}" if APP_CANDIDATE else APP_VERSION
 
@@ -45,6 +48,9 @@ COMPOSE_FILE = "docker-compose.yml"
 RUNTIME_URL = ("https://raw.githubusercontent.com/eggie-io/"
                "eggie/main/runtime/install/get.sh")
 RUNTIME_MARKER = f"{GUEST_ROOT}/runtime.version"
+# Names the branch an app moved this VM to; get.sh keeps it. Absent when a
+# person chose the branch, and then no app may move the VM off it.
+RUNTIME_BY_APP = f"{GUEST_ROOT}/runtime.by-app"
 # get.sh's exit code when the VM cannot reach a site it installs from.
 BOOTSTRAP_NETWORK_EXIT = 75
 

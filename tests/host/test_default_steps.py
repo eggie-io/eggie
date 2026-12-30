@@ -423,3 +423,15 @@ def test_a_launch_that_was_itself_reopened_does_not_reopen_setup_again(tmp_path)
         run(build(provider, tmp_path, reopen_after_dead_end=False),
             InstallState(tmp_path / "state.json"), {})
     assert provider.resumed_with is None
+
+
+def test_setup_on_a_vm_that_is_already_there_moves_it_to_the_runtime_the_app_brings(
+        tmp_path, monkeypatch):
+    # `eggie setup --headless` is a front door of its own: no Home screen follows.
+    import host.core.install as install
+    moved = []
+    monkeypatch.setattr(install, "_bootstrap", lambda p, **kw: moved.append("bootstrap"))
+    monkeypatch.setattr("host.core.runtime_update.follow_app", lambda p: moved.append("follow"))
+    run(build(FakeProvider(exists=True), tmp_path), InstallState(tmp_path / "state.json"),
+        {"fetch_image": lambda emit: None, "connect": lambda: None, "verify": lambda: None})
+    assert moved == ["bootstrap", "follow"]

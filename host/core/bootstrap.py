@@ -75,24 +75,38 @@ def _installed(provider) -> bool:
     return provider.exec(["test", "-s", constants.RUNTIME_MARKER], root=True).ok
 
 
+def _entrypoint(ref: str) -> str:
+    # dev's get.sh is tried with dev's runtime, before main serves it to everyone.
+    return constants.RUNTIME_URL.replace("/main/", "/dev/") if ref == "dev" else constants.RUNTIME_URL
+
+
 def bootstrap(provider, *, source: str | None = None, repair: bool = False,
-              update: bool = False) -> None:
+              update: bool = False, ref: str = "", by_app: bool = False) -> None:
     """Install the runtime in the VM unless it is already there.
 
     `repair` reinstalls regardless and tells the installer to keep the ref it
     has and recreate the api container. `update` moves to the newest release
     speaking an API this host supports, leaving an up-to-date VM untouched.
+    `ref` names a branch instead, `by_app` says this app chose it. A ref in the
+    environment beats both.
     """
-    if not repair and not update and _installed(provider):
+    installed = _installed(provider)
+    if installed and not repair and not update:
         return
+    named = os.environ.get("EGGIE_RUNTIME_REF", "")
+    if named:
+        ref, by_app = named, False
+    elif not installed and constants.APP_RUNTIME_REF:
+        ref, by_app = constants.APP_RUNTIME_REF, True
     url = _shell_safe(
-        source or os.environ.get("EGGIE_RUNTIME_URL") or constants.RUNTIME_URL,
+        source or os.environ.get("EGGIE_RUNTIME_URL") or _entrypoint("" if named else ref),
         "EGGIE_RUNTIME_URL")
     apis = ",".join(str(n) for n in sorted(constants.SUPPORTED_API))
     assignments = [f"EGGIE_RUNTIME_API={apis}"]
-    ref = os.environ.get("EGGIE_RUNTIME_REF")
     if ref:
         assignments.append(f"EGGIE_RUNTIME_REF={_shell_safe(ref, 'EGGIE_RUNTIME_REF')}")
+    if by_app:
+        assignments.append("EGGIE_RUNTIME_BY_APP=1")
     if repair:
         assignments.append("EGGIE_RUNTIME_REPAIR=1")
     if update:

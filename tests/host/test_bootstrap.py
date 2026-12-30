@@ -203,3 +203,33 @@ def test_bootstrap_failures_carry_catalogued_codes():
             call()
         codes[name] = e.value.code
     assert all(k == v for k, v in codes.items())
+
+
+@pytest.fixture
+def dev_candidate(monkeypatch):
+    monkeypatch.setattr(constants, "APP_RUNTIME_REF", "dev")
+
+
+def test_a_dev_candidate_sets_a_new_vm_up_with_devs_runtime_and_says_an_app_did(dev_candidate):
+    p = FakeProvider()
+    bootstrap(p)
+    command = _command(p)
+    assert "EGGIE_RUNTIME_REF=dev " in command and "EGGIE_RUNTIME_BY_APP=1" in command
+    assert command.endswith("/eggie-io/eggie/dev/runtime/install/get.sh")
+
+
+def test_a_ref_named_by_hand_beats_the_candidates_own(dev_candidate, monkeypatch):
+    monkeypatch.setenv("EGGIE_RUNTIME_REF", "runtime-v0.4.0")
+    p = FakeProvider()
+    bootstrap(p)
+    command = _command(p)
+    assert "EGGIE_RUNTIME_REF=runtime-v0.4.0" in command
+    assert "EGGIE_RUNTIME_BY_APP" not in command
+    assert command.endswith(constants.RUNTIME_URL)
+
+
+def test_a_candidates_repair_keeps_the_runtime_that_is_there(dev_candidate):
+    p = FakeProvider(installed=True)
+    bootstrap(p, repair=True)
+    assert "EGGIE_RUNTIME_REF" not in _command(p)
+    assert _command(p).endswith(constants.RUNTIME_URL)

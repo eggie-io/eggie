@@ -17,3 +17,5 @@ def test_the_repository_is_never_a_candidate():
     # build from here on would call itself that candidate.
     assert constants.APP_CANDIDATE == ""
     assert constants.APP_FULL_VERSION == constants.APP_VERSION
+    # Committed, it would put every public user's VM on that branch.
+    assert constants.APP_RUNTIME_REF == ""

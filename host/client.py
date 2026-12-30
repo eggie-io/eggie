@@ -119,7 +119,7 @@ def project_id_for(name: str) -> str:
 _GUIDANCE = {
     # Every account on the computer shares this port, each with a VM of its own.
     "unauthorized": "The Eggie that answered does not accept this account. If "
-                    "Eggie is also open in another account on this computer, "
+                    "Eggie is also running in another account on this computer, "
                     "sign out of that account or restart the computer. If not, "
                     "repair the connection in the Eggie app.",
     constants.API_UNCONFIGURED: "The VM has not finished setting itself up. "

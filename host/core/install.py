@@ -400,7 +400,10 @@ def connect_step(provider, *, client=None, reconnect=None, update=None,
             raise ApiNotAccepted(
                 "The Eggie service that answered did not accept this computer, "
                 "and setting the virtual machine up again did not change "
-                f"that.\n{again.message}") from again
+                "that. If Eggie is also running in another account on this "
+                "computer, sign out of that account or restart the computer. "
+                "If not, send us the report.\n"
+                f"HTTP {again.status} {again.api_code}") from again
         return ("The Eggie service in the virtual machine was not accepting "
                 "this computer, and has been reconnected.")
     if updated:

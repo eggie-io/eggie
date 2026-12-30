@@ -1,0 +1,81 @@
+/* Progress bars and the step rows of an install, a new cloud and a connect. */
+
+.bar, .row-progress .track {
+  position:relative; width:100%; height:6px; border-radius:var(--radius-pill); overflow:hidden;
+  background:var(--hover); box-shadow:inset 0 0 0 1px var(--line);
+}
+.bar span, .row-progress .fill {
+  position:absolute; inset:0 auto 0 0; width:0; border-radius:var(--radius-pill);
+  background:var(--accent); transition:width 300ms var(--ease);
+}
+
+.rows { margin:0; padding:0; list-style:none; }
+.row-step {
+  display:grid; grid-template-columns:20px 1fr auto; align-items:center; column-gap:12px; row-gap:6px;
+  min-height:48px; padding:10px 16px;
+}
+.row-step + .row-step { border-top:1px solid var(--line); }
+.row-step .mark { width:20px; height:20px; display:grid; place-items:center; }
+.row-step .mark::before {
+  content:''; width:16px; height:16px; border-radius:50%;
+  box-shadow:inset 0 0 0 1.5px var(--line-strong);
+}
+.row-step .label { min-width:0; font:500 14px/20px var(--font-sans); color:var(--ink); overflow-wrap:anywhere; }
+.row-step .state { font:350 12px/16px var(--font-sans); color:var(--ink-3); white-space:nowrap; }
+
+.row-step[data-status="running"] { background:var(--raised); }
+.row-step[data-status="running"] .label { font-weight:500; }
+/* A running step can say a whole sentence; unwrapped it would squeeze the label out. */
+.row-step[data-status="running"] .state { color:var(--accent-ink); white-space:normal; max-width:190px; text-align:right; }
+.row-step[data-status="running"] .mark::before {
+  box-shadow:none; border:2px solid var(--accent); border-right-color:transparent;
+  animation:eg-spin .8s linear infinite;
+}
+.row-step:is([data-status="done"], [data-status="skipped"], [data-status="failed"], [data-status="reboot"]) .mark::before {
+  width:20px; height:20px; border-radius:0; box-shadow:none; background:currentColor;
+  -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat;
+}
+.row-step:is([data-status="done"], [data-status="skipped"]) .mark { --icon:var(--i-check-circle); color:var(--success); }
+.row-step[data-status="failed"] { background:var(--danger-soft); }
+.row-step[data-status="failed"] .mark { --icon:var(--i-x-circle); color:var(--danger); }
+.row-step[data-status="failed"] .state { color:var(--danger); }
+.row-step[data-status="reboot"] { background:var(--warning-soft); }
+.row-step[data-status="reboot"] .mark { --icon:var(--i-alert-triangle); color:var(--warning); }
+.row-step[data-status="reboot"] .state { color:var(--warning); }
+
+.row-progress { grid-column:2 / -1; display:flex; align-items:center; gap:8px; }
+.row-step .row-reopen { grid-column:2 / -1; justify-self:start; }
+.row-progress .track { flex:1; }
+.row-progress .pct {
+  min-width:4ch; text-align:right; font:500 12px/16px var(--font-mono); color:var(--ink-2);
+  font-variant-numeric:tabular-nums;
+}
+
+.setup-card {
+  display:flex; flex-direction:column; padding:20px 24px 8px;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md);
+}
+.setup-card-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; font:500 14px/20px var(--font-sans); }
+.setup-count { margin-left:auto; font:400 12px var(--font-mono); color:var(--ink-2); }
+.setup-card .bar { margin-bottom:14px; background:var(--tile-line); box-shadow:none; }
+.setup-card .bar span { background:linear-gradient(90deg, var(--gold), var(--orange)); }
+.setup-rows .row-step,
+.setup-rows .row-step[data-status] { min-height:44px; padding:0; background:none; border-top:1px solid var(--tile-line); }
+.setup-rows .row-step .label { font-weight:400; }
+.setup-rows .row-step[data-status="running"] .label { font-weight:500; }
+.setup-rows .row-step[data-status="waiting"] .label { color:var(--ink-2); }
+.setup-rows .detail {
+  grid-column:2 / -1; padding-bottom:10px; overflow-wrap:anywhere;
+  font:350 13px/18px var(--font-sans); color:var(--danger);
+}
+
+.row-text { display:flex; flex-direction:column; min-width:0; padding:8px 0; }
+.row-text .sub { font:350 12px/16px var(--font-sans); color:var(--ink-2); overflow-wrap:anywhere; }
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .setup-card { padding:12px 16px 4px; }
+  .setup-card .bar { margin-bottom:8px; }
+  .setup-rows .row-step, .setup-rows .row-step[data-status] { min-height:36px; }
+  .row-text { padding:5px 0; }
+}

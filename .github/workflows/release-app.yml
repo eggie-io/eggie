@@ -1,7 +1,12 @@
 name: Release app
 
-# Actions → Release app → Run workflow, on main, with the version already
-# bumped in pyproject.toml and host/core/constants.py.
+# A public release: Actions → Release app → Run workflow, on main, with the
+# version already bumped in pyproject.toml and host/core/constants.py.
+# A release candidate: Actions → Release candidate (release-candidate.yml),
+# on dev. It calls this file with candidate: true, which builds the same
+# signed installers under app-vX.Y.Z-rc.N as a pre-release: installed apps and
+# the download links never offer one. scripts/ci/app_release.py decides which
+# of the two a run may be, and numbers the candidate.
 # The release is created last: installed apps offer any app-v* release that
 # has its installer and SHA256SUMS, so all three must be built first.
 on:
@@ -10,59 +15,52 @@ on:
       version:
         description: "App version, X.Y.Z (becomes app-vX.Y.Z)"
         required: true
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
+      version:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
 
 concurrency:
   group: release-app
   cancel-in-progress: false
 
-env:
-  VERSION: ${{ inputs.version }}
-
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      name: ${{ steps.plan.outputs.name }}
     steps:
-      - name: Only from main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "Run this workflow on main, not ${GITHUB_REF}." >&2
-          exit 1
-
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Check the version
-        run: |
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "version must be X.Y.Z, not '$VERSION'" >&2
-            exit 1
-          fi
-          if git rev-parse -q --verify "refs/tags/app-v$VERSION" >/dev/null; then
-            echo "app-v$VERSION already exists" >&2
-            exit 1
-          fi
-          latest="$(git tag -l 'app-v*' | sed -n 's/^app-v//p' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)" || true
-          if [[ -n "$latest" && "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]]; then
-            echo "app-v$VERSION is not newer than app-v$latest" >&2
-            exit 1
-          fi
-          # The frozen app reports APP_VERSION and the installers are named
-          # from pyproject.toml; a mismatch would ship an app that offers
-          # itself as its own update.
-          pyproject="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
-          constant="$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' host/core/constants.py)"
-          if [[ "$pyproject" != "$VERSION" || "$constant" != "$VERSION" ]]; then
-            echo "bump both to $VERSION first: pyproject.toml has '$pyproject', APP_VERSION is '$constant'" >&2
-            exit 1
-          fi
+      # Refuses a public release off main, a candidate off dev and main, a
+      # version that is not in both files, and one that is already published.
+      - name: Plan the release
+        id: plan
+        env:
+          KIND: ${{ inputs.candidate && 'candidate' || 'public' }}
+          REQUESTED: ${{ inputs.version }}
+        run: python3 scripts/ci/app_release.py plan --kind "$KIND" --version "$REQUESTED"
 
       - name: Release notes
         uses: orhun/git-cliff-action@v4
         with:
           config: cliff.toml
+          # Candidates are tags too; only public releases bound the notes, so
+          # every candidate and the release itself list all that is new.
           args: >-
-            --unreleased --tag app-v${{ inputs.version }} --tag-pattern '^app-v'
+            --unreleased --tag app-v${{ steps.plan.outputs.name }}
+            --tag-pattern '^app-v[0-9]+\.[0-9]+\.[0-9]+$'
             --include-path 'host/**' --include-path 'packaging/windows/**'
             --include-path 'packaging/macos/**' --include-path 'pyproject.toml' --strip all
         env:
@@ -84,9 +82,12 @@ jobs:
   build-windows:
     needs: check
     # Same environment as macOS: the Certum secrets live there, so only a run
-    # a required reviewer approves, on main, can sign.
+    # on main or dev can sign.
     environment: release
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      NAME: ${{ needs.check.outputs.name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -98,6 +99,11 @@ jobs:
           .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           choco install innosetup -y --no-progress
+
+      # The frozen app then calls itself X.Y.Z-rc.N and follows candidates.
+      - name: Stamp the candidate
+        if: needs.check.outputs.candidate != ''
+        run: .\.venv\Scripts\python.exe scripts\ci\app_release.py stamp ${{ needs.check.outputs.candidate }}
 
       # The key stays in Certum's cloud. SimplySign Desktop signs in with the
       # account and a one-time code and puts the certificate in CurrentUser\My
@@ -122,17 +128,24 @@ jobs:
         if: always()
         run: powershell -ExecutionPolicy Bypass -File .\packaging\windows\simplysign.ps1 disconnect
 
+      # build.ps1 names the installer after pyproject.toml's version, which a
+      # candidate shares with its release. A signature does not cover the name.
+      - name: Name the installer after the candidate
+        if: needs.check.outputs.candidate != ''
+        run: Rename-Item "dist\EggieSetup-$env:VERSION.exe" "EggieSetup-$env:NAME.exe"
+
       - uses: actions/upload-artifact@v7
         with:
           name: app-windows
-          path: dist/EggieSetup-${{ inputs.version }}.exe
+          path: dist/EggieSetup-${{ needs.check.outputs.name }}.exe
           if-no-files-found: error
 
   build-macos:
     needs: check
-    # The signing secrets live in this environment, not in the repository, so
-    # only a run a required reviewer approves can read them. Its deployment
-    # branch rule should allow main only.
+    # The signing secrets live in this environment, not in the repository.
+    # Its deployment branch rule allows main and dev only (candidates are
+    # built on dev); a required reviewer, when one is set there, is asked on
+    # every run.
     environment: release
     strategy:
       matrix:
@@ -142,6 +155,9 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      NAME: ${{ needs.check.outputs.name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -151,6 +167,10 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install -e ".[dev]"
+
+      - name: Stamp the candidate
+        if: needs.check.outputs.candidate != ''
+        run: .venv/bin/python scripts/ci/app_release.py stamp ${{ needs.check.outputs.candidate }}
 
       # A throwaway keychain made the default for this job: codesign and
       # productbuild find the identities in it, and notarytool stores and
@@ -231,17 +251,25 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
           security default-keychain -s login.keychain-db 2>/dev/null || true
 
+      # A notarization ticket is stapled into the package, not tied to its name.
+      - name: Name the package after the candidate
+        if: needs.check.outputs.candidate != ''
+        run: mv "dist/EggieSetup-$VERSION-${{ matrix.arch }}.pkg" "dist/EggieSetup-$NAME-${{ matrix.arch }}.pkg"
+
       - uses: actions/upload-artifact@v7
         with:
           name: app-macos-${{ matrix.arch }}
-          path: dist/EggieSetup-${{ inputs.version }}-${{ matrix.arch }}.pkg
+          path: dist/EggieSetup-${{ needs.check.outputs.name }}-${{ matrix.arch }}.pkg
           if-no-files-found: error
 
   publish:
-    needs: [build-windows, build-macos]
+    needs: [check, build-windows, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      NAME: ${{ needs.check.outputs.name }}
+      CANDIDATE: ${{ needs.check.outputs.candidate }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -260,8 +288,13 @@ jobs:
           sha256sum EggieSetup-* > SHA256SUMS
           cat SHA256SUMS
           [[ -s ../NOTES.md ]] || echo "No user-facing changes." > ../NOTES.md
-          gh release create "app-v$VERSION" EggieSetup-* SHA256SUMS \
+          # A pre-release is what keeps a candidate away from installed apps
+          # (host/core/app_update.py) and from GitHub's "latest" download.
+          flags=()
+          [[ -z "$CANDIDATE" ]] || flags+=(--prerelease --latest=false)
+          gh release create "app-v$NAME" EggieSetup-* SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Eggie $VERSION" \
-            --notes-file ../NOTES.md
+            --title "Eggie $NAME" \
+            --notes-file ../NOTES.md \
+            "${flags[@]}"

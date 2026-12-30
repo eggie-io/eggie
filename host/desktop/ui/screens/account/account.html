@@ -1,0 +1,67 @@
+<template data-screen="account">
+  <section class="welcome">
+    <div class="welcome-side">
+      <span class="welcome-lockup" role="img" aria-label="eggie"><span class="brand-mark"></span>eggie</span>
+      <p class="welcome-tag"><b>Let’s get you cooking</b>
+        <span>One free account, then your kitchen lives on this computer.</span></p>
+    </div>
+    <div class="welcome-main">
+      <div class="welcome-body">
+        <div class="welcome-head">
+          <h1 class="display">Create your free Eggie account</h1>
+          <p class="lede">An Eggie account keeps track of your projects. It’s free, takes about a
+            minute, and you only set it up once on this computer.</p>
+        </div>
+        <div class="alert alert-warning" data-when="reason">
+          <span class="ic ic-alert-triangle" aria-hidden="true"></span>
+          <p data-field="reason"></p>
+        </div>
+        <div class="welcome-actions">
+          <div class="row">
+            <button class="btn-primary btn-lg" data-action="create-account">Create free account<span class="ic ic-external" aria-hidden="true"></span></button>
+            <button class="btn-secondary btn-lg" data-action="existing-account">I already have an account</button>
+          </div>
+          <p class="hint">Both open app.eggie.io in your browser. This window waits for you.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="account:waiting">
+  <section class="welcome">
+    <div class="welcome-side">
+      <span class="welcome-lockup" role="img" aria-label="eggie"><span class="brand-mark"></span>eggie</span>
+      <p class="welcome-tag"><b>Let’s get you cooking</b>
+        <span>One free account, then your kitchen lives on this computer.</span></p>
+    </div>
+    <div class="welcome-main welcome-wait">
+      <div class="welcome-back">
+        <button class="btn-icon" data-action="sign-in-back" aria-label="Back" title="Back"><span class="ic ic-chevron-left" aria-hidden="true"></span></button>
+      </div>
+      <div class="welcome-head">
+        <span class="wait-status"><span class="spinner spinner-sm" aria-hidden="true"></span>Waiting for you in the browser</span>
+        <h1 class="display">Finish in your browser</h1>
+        <p class="lede">We opened <span class="mono">app.eggie.io</span> for you. Do these three
+          things there. This window carries on by itself when you’re done.</p>
+      </div>
+      <ol class="wait-steps">
+        <li data-when="create"><span class="wait-num">1</span>
+          <p><b>Create your account</b><span>With your email and a password. It’s free.</span></p></li>
+        <li data-when="existing"><span class="wait-num">1</span>
+          <p><b>Sign in</b><span>Use the account you already have.</span></p></li>
+        <li class="wait-code-step"><span class="wait-num">2</span>
+          <p><b>Check the page shows this code</b><span>If the codes match, it’s really this computer asking.</span></p>
+          <span class="wait-code" data-field="user_code"></span></li>
+        <li><span class="wait-num">3</span>
+          <p><b>Press Approve</b><span>The page asks “Approve this device?”. After that, Eggie opens here by itself.</span></p></li>
+      </ol>
+      <div class="wait-phone">
+        <span class="wait-qr"><canvas data-qr role="img" aria-label="QR code that opens the same page on a phone"></canvas></span>
+        <p><b>Or use your phone</b><span>Scan the code and do the same three steps there. The code
+          works for <span data-field="minutes"></span>.</span></p>
+        <button class="btn-secondary" data-action="open-sign-in-page">Open the page again<span class="ic ic-external" aria-hidden="true"></span></button>
+      </div>
+    </div>
+  </section>
+</template>

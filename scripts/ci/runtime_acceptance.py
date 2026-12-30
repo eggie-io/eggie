@@ -119,6 +119,32 @@ def login_accounts() -> list[tuple[str, str]]:
     return accounts
 
 
+def writers() -> list[str]:
+    return [name for name, _ in login_accounts() if name != "root"]
+
+
+def check_writable(folder: str, why: str) -> None:
+    """Every login account can create a file and a folder in `folder`."""
+    for name in writers():
+        p = as_account(name, f"touch {folder}/.ci-probe && mkdir {folder}/.ci-dir")
+        listing = sh(["sudo", "ls", "-ld", folder], check=False).stdout
+        check(p.returncode == 0, f"{name}: can write into {folder}, {why}",
+              p.stdout + p.stderr + listing)
+        sh(["sudo", "rm", "-rf", f"{folder}/.ci-probe", f"{folder}/.ci-dir"])
+
+
+def check_console_project(client: ApiClient, project_id: str, why: str) -> None:
+    """New project in the console: the API makes the folder, and no login
+    account shares the API's uid."""
+    folder = f"{constants.GUEST_PROJECTS}/{project_id}"
+    client.create_project(project_id)
+    try:
+        check_writable(folder, why)
+    finally:
+        client.delete_project(project_id)
+        sh(["sudo", "rm", "-rf", folder])
+
+
 def check_stack(client: ApiClient) -> None:
     marker = sh(["cat", constants.RUNTIME_MARKER]).stdout.strip()
     check(marker == REF, f"{constants.RUNTIME_MARKER} names {REF}", f"found {marker!r}")
@@ -201,6 +227,16 @@ def main() -> int:
         section("Accounts")
         check_accounts()
 
+        section("A project made in the console")
+        check_console_project(client, "ci-console", "which the API made")
+        # A machine whose projects folder lost its default ACL, and a folder
+        # an older API made there: 2755, owned by the API's uid.
+        sh(["sudo", "setfacl", "-k", constants.GUEST_PROJECTS])
+        check_console_project(client, "ci-console-bare",
+                              "which the API made with no default ACL above it")
+        closed = f"{constants.GUEST_PROJECTS}/ci-closed"
+        sh(["sudo", "install", "-d", "-o", "1000", "-g", "docker", "-m", "2755", closed])
+
         section("Repair: install.sh again over a working machine")
         reconnect_runtime(provider)
         client = setup_and_verify(provider)
@@ -208,6 +244,12 @@ def main() -> int:
         again = sh(["sudo", "cat", constants.GUEST_TOKEN]).stdout.strip()
         check(again == token, "the API token survives a reinstall")
         check_accounts()
+        acl = sh(["sudo", "getfacl", "-p", constants.GUEST_PROJECTS]).stdout
+        check("default:group::rwx" in acl and "default:user:eggie:rwx" in acl,
+              "a repair puts the projects folder's default ACL back", acl)
+        check_writable(closed, "which was closed to them before the repair")
+        sh(["sudo", "rm", "-rf", closed])
+        check_console_project(client, "ci-console", "which the API made")
     except Exception as e:  # noqa: BLE001 -- every failure ends the run the same way
         if not isinstance(e, Failed):
             traceback.print_exc()

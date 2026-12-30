@@ -202,6 +202,20 @@ def test_start_reports_a_distro_that_does_not_exist(tmp_path):
     _raises(make(r).start, "could not be started")
 
 
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_a_windows_error_on_start_reads_normally_and_keeps_its_code(stream):
+    from host.core.events import error_code
+    from host.core.provider import ProviderError
+
+    said = ("This operation returned because the timeout period expired.\r\n"
+            "Error code: Wsl/Service/CreateInstance/CreateVm/HCS/0x800705b4\r\n")
+    r = FakeRunner(**{stream: said.encode("utf-16-le")}, returncode=4294967295)
+    with pytest.raises(ProviderError) as e:
+        make(r).start()
+    assert said.replace("\r\n", "\n").strip() in str(e.value)
+    assert error_code(e.value) == "vm_start_failed:0x800705b4"
+
+
 def test_stop_and_destroy_report_failures_instead_of_claiming_success():
     stop = ScriptedRunner("--terminate",
                           stderr="no distribution".encode("utf-16-le"))

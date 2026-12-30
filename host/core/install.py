@@ -575,6 +575,10 @@ _CODE_ACTIONS = {
     "wsl_features_still_off": "Virtual Machine Platform is still off. Open \"Turn Windows "
                               "features on or off\" from the Start menu, tick it and "
                               "restart. If that doesn't help, send us the report.",
+    "bootstrap_no_network": "Eggie's virtual machine couldn't reach the sites it installs "
+                            "from. A VPN, an antivirus or a company network often blocks "
+                            "them: pause it and try again. The log says what was blocked. "
+                            "If it keeps failing, send us the report.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
                           "again and choose Yes when Windows asks.",
 }

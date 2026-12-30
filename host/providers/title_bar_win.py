@@ -6,7 +6,7 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
-# Held equal to the --raised, --ink-2 and --line tokens in desktop/ui/app.css.
+# Held equal to the --raised, --ink-2 and --line tokens in desktop/ui/shared/tokens.css.
 COLORS = {
     "light": {"caption": "#f8f9fb", "text": "#5d5a6b", "border": "#e3e5eb"},
     "dark": {"caption": "#1a1727", "text": "#b8b4c8", "border": "#2f2a40"},

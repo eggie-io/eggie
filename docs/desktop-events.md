@@ -34,8 +34,9 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `place_chosen` | `place`: `cloud` or `computer`, pressed on "Where should your projects live?" |
 | `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), a cleaned `message`, and `where` (below) |
 
-`reason` is the cleaned message the setup log shows for the failed step. When Windows could not turn
-on a feature, it holds the function and code Windows logged, not the sentence.
+`reason` is the cleaned message the setup log shows for the failed step. A long one keeps its
+first 60 characters and its end, 200 in all; so does `message`. When Windows could not turn on a
+feature, `reason` holds the function and code Windows logged, not the sentence.
 
 `where` is the place in the app's code that raised the error, as
 `<module>.<function>:<line>` (for example `host.core.install.run_install:210`):
@@ -82,6 +83,7 @@ catalogued yet".
 | `port_forward_failed` | create_vm | A host port could not be forwarded into the VM (often another program holds it). |
 | `ssh_setup_failed` | ssh_alias | Lima's SSH details or the VM's host keys could not be read, or `~/.ssh` could not be written. |
 | `bootstrap_failed` | bootstrap | The Eggie installer inside the VM exited with an error (apt, Docker, image pull, skills). |
+| `bootstrap_no_network` | bootstrap | The Eggie installer failed and the VM could not reach one or more sites it downloads from (DNS, VPN, proxy, antivirus); the log names them. |
 | `bootstrap_incomplete` | bootstrap | The installer reported success but did not finish (no runtime marker). |
 | `bootstrap_bad_source` | bootstrap | The runtime URL or ref holds characters the VM command line cannot carry (dev overrides only). |
 | `api_unreachable` | connect, verify | The Eggie service inside the VM did not answer in time. |

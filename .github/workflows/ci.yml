@@ -1,12 +1,12 @@
 name: CI
 
-# Every PR and every push to main: the Python and web suites, and this
+# Every PR and every push to dev and main: the Python and web suites, and this
 # checkout's runtime installed on a fresh Ubuntu 24.04 machine the way the host
 # installs it into a new VM (scripts/ci/runtime_acceptance.py).
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:

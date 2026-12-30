@@ -180,7 +180,7 @@ def test_open_cloud_console_uses_the_switcher_page(tmp_path, monkeypatch):
     # Not owned on purpose: the switcher page opens an org kitchen too.
     monkeypatch.delenv("EGGIE_WEB_APP_URL", raising=False)
     opened = []
-    monkeypatch.setattr("host.desktop.api.webbrowser.open", opened.append)
+    monkeypatch.setattr("host.desktop.api.base.webbrowser.open", opened.append)
     api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=lambda e: None,
                      probe_fn=lambda p: READY,
                      cloud=(SignedIn(), Kitchens([{"id": "k1", "is_owner": False,

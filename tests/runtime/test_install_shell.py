@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -165,8 +166,8 @@ def test_install_guards_acl_on_the_package_before_using_setfacl():
 
 
 def test_projects_get_a_default_group_acl_after_the_sweep_and_before_the_api():
-    # The API runs under umask 022: without a default ACL, which replaces the
-    # umask for new entries, every folder it creates comes out 2755.
+    # Containers and agents create under umask 022: without a default ACL,
+    # which replaces the umask for new entries, their folders come out 2755.
     default = _index_of("setfacl -d -m g::rwx")
     assert "-type d" in _commands()[default], "only directories take a default ACL"
     # An import builds the tree in transfers/ and renames it into projects/.
@@ -593,3 +594,46 @@ def test_the_update_scripts_are_valid_bash():
     for name in ("update-check.sh", "update-now.sh"):
         script = INSTALL.parent / "lib" / name
         assert subprocess.run(["bash", "-n", str(script)]).returncode == 0, name
+
+
+def _run_block(tmp_path, start: str, end: str, **fakes):
+    """Runs install.sh from the line starting `start` through the next line equal to `end`."""
+    lines = INSTALL.read_text().splitlines()
+    first = next(i for i, l in enumerate(lines) if l.startswith(start))
+    last = next(i for i in range(first, len(lines)) if lines[i] == end)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in fakes.items():
+        (bin_dir / name).write_text("#!/bin/sh\n" + body)
+        (bin_dir / name).chmod(0o755)
+    script = "set -euo pipefail\nSITE_STACK=\n" + "\n".join(lines[first:last + 1])
+    return subprocess.run(
+        ["bash", "-c", script.replace("/usr/bin/docker", str(bin_dir / "docker"))],
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        capture_output=True, text=True)
+
+
+def test_a_failed_pull_ends_with_the_registrys_own_error(tmp_path):
+    # The host keeps stderr only, and the pull's output goes to stdout.
+    error = "Error response from daemon: Get https://ghcr.io/v2/: x509: certificate signed by unknown authority"
+    result = _run_block(tmp_path, 'if [[ "${EGGIE_SKIP_PULL:-}" == 1 ]]', "fi",
+                        docker=f"echo ' api Pulling' >&2\necho '{error}' >&2\nexit 1\n")
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1] == error
+
+
+def test_docker_not_starting_ends_with_dockers_own_error(tmp_path):
+    cause = "failed to start daemon: Error initializing network controller: iptables failed"
+    result = _run_block(
+        tmp_path, "if ! systemctl enable --now docker", "fi",
+        systemctl="echo 'Job for docker.service failed. See journalctl -xeu docker.service' >&2\nexit 1\n",
+        journalctl=f"echo '{cause}'\necho 'docker.service: Failed with result exit-code.'\n")
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1] == f"Docker did not start: {cause}"
+
+
+def test_docker_not_starting_is_still_a_plain_failure_without_a_journal(tmp_path):
+    result = _run_block(tmp_path, "if ! systemctl enable --now docker", "fi",
+                        systemctl="exit 1\n", journalctl="exit 1\n")
+    assert result.returncode == 1
+    assert "Docker did not start" in result.stderr

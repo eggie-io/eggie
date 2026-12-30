@@ -1,0 +1,46 @@
+.btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-update, .btn-copy {
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--space-2);
+  border:1px solid transparent; border-radius:var(--radius-pill); cursor:pointer;
+  font:400 15px/20px var(--font-sans); white-space:nowrap; text-decoration:none;
+  transition:background-color 120ms ease, box-shadow 160ms ease, border-color 120ms ease;
+}
+.btn-primary, .btn-secondary, .btn-danger, .btn-ghost { height:var(--control-lg); padding:0 var(--space-5); }
+.btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-ghost:disabled,
+.btn-update:disabled, .btn-copy:disabled { cursor:not-allowed; opacity:.48; box-shadow:none; }
+.btn-primary {
+  background:var(--orange) linear-gradient(90deg, var(--gold), var(--orange)); color:var(--on-gold);
+  font-weight:500; box-shadow:var(--shadow-glow);
+}
+/* Only the image goes: replacing the whole background tweens from transparent and flashes white. */
+.btn-primary:hover:not(:disabled) { background-image:none; }
+.btn-secondary { background:var(--paper); color:var(--ink); border-color:var(--line-input); }
+.btn-secondary:hover:not(:disabled) { background:var(--hover); }
+.btn-danger { background:var(--danger); color:var(--on-danger); }
+.btn-danger:hover:not(:disabled) { background:var(--danger-hover); }
+.btn-ghost { background:transparent; color:var(--ink); }
+.btn-ghost:hover:not(:disabled) { background:var(--hover); }
+.btn-update {
+  flex:none; margin-left:auto; height:var(--control-sm); padding:0 var(--space-4);
+  background:var(--paper); color:var(--ink); border-color:var(--line-input); font-size:14px;
+}
+.btn-update:hover:not(:disabled) { background:var(--hover); }
+.btn-primary.btn-lg, .btn-secondary.btn-lg { height:46px; padding:0 24px; }
+.btn-sm.btn-sm { height:var(--control-md); padding:0 14px; font-size:14px; }
+.btn-sm .ic { width:16px; height:16px; }
+.btn-icon {
+  display:inline-grid; place-items:center; width:var(--control-sm); height:var(--control-sm); padding:0;
+  border:0; border-radius:var(--radius-pill); background:transparent; color:var(--ink-2); cursor:pointer;
+  transition:background-color 120ms ease, color 120ms ease;
+}
+.btn-icon:hover:not(:disabled) { background:var(--hover); color:var(--ink); }
+.btn-icon .ic { width:18px; height:18px; }
+
+.btn-copy {
+  --icon:var(--i-copy);
+  margin-top:var(--space-2); height:var(--control-sm); padding:0 var(--space-3);
+  background:transparent; color:var(--ink); font-size:13px;
+}
+.btn-copy:hover:not(:disabled) { background:var(--hover); }
+.row > .btn-copy { margin-top:0; }
+
+.btn-send::before { display:none; }

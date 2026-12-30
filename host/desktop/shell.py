@@ -54,8 +54,10 @@ class Shell:
 
 
 def public_methods(cls: type) -> list[str]:
-    return sorted(name for name, value in vars(cls).items()
-                  if callable(value) and not name.startswith("_"))
+    # The whole MRO: DesktopApi's methods live on one base class per area.
+    return sorted({name for klass in cls.__mro__ if klass is not object
+                   for name, value in vars(klass).items()
+                   if callable(value) and not name.startswith("_")})
 
 
 def guarded(api: object, shell: Shell) -> list:

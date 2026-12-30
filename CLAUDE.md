@@ -36,7 +36,8 @@ public URL (optional) → Eggie service's Cloudflare tunnel → `tunnel` contain
 
 **The seam is a fixed contract and nothing else:** token path `/opt/eggie/api.token`, API port +
 `/health`'s `api` number, edge port, `/opt/eggie/runtime.version`, `/opt/eggie/host.json` (host →
-VM, the API numbers it accepts), `runtime/release.json`'s `api`. A change inside the VM must
+VM, the API numbers it accepts), `runtime/release.json`'s `api`, `get.sh`'s exit code 75 (blocked
+network). A change inside the VM must
 never need a host release; if it does, the logic is on the wrong side. Before adding a host CLI
 command or a host-side guest asset, check the phased plan: Phase 1 (MVP) is moving toward no host
 CLI and SSH-only access, not away from it.
@@ -93,6 +94,14 @@ In the WSL sandbox `/tmp/pytest-of-$USER` is root-owned, which breaks `tmp_path`
 - Gotchas go in the CLAUDE.md of the layer they belong to, under "Things that will bite you". Add
   one when you hit it, but first try to remove it in code or pin it with a test plus a comment
   where it runs; note only what neither can carry.
+
+## Branches
+
+`dev` is the default branch: every PR targets it. `main` only holds what is published and moves
+by a `dev` → `main` release merge (a merge commit, never a squash) or an urgent fix that is merged
+back into `dev`. Merging into `main` is not harmless: `runtime/install/get.sh` there is live for
+every installed app and VM. The flow, the dev channel and release candidates are in
+`docs/releasing.md` and `docs/development.md`.
 
 ## Commits
 

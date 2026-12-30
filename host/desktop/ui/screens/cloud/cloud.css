@@ -1,0 +1,65 @@
+/* 1d, 1e: the form that makes a cloud, then its progress. */
+
+.kitchen-form { display:flex; flex-direction:column; gap:22px; }
+
+.picks { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+.pick {
+  position:relative; display:flex; flex-direction:column; gap:10px; padding:16px; cursor:pointer;
+  border:1px solid var(--tile-line); border-radius:var(--radius-md); background:var(--tile);
+}
+.pick-region { padding:14px 16px; }
+/* The radio stays in the tab order; the tile draws its state. */
+.pick input { position:absolute; width:1px; height:1px; margin:0; opacity:0; pointer-events:none; }
+.pick:has(input:checked) {
+  border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); background:var(--accent-soft);
+}
+.pick:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px; }
+.pick:has(input:disabled) { cursor:not-allowed; }
+.pick:has(input:disabled) .pick-top { color:var(--ink-3); }
+.pick-top { display:flex; align-items:center; gap:10px; min-width:0; color:var(--ink); }
+.pick-label {
+  min-width:0; overflow-wrap:anywhere;
+  font:400 17px/22px var(--font-sans); font-variation-settings:var(--font-wide);
+}
+.pick-price { margin-left:auto; font:500 14px var(--font-mono); white-space:nowrap; }
+.pick-dot { width:18px; height:18px; flex:none; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--line-input); }
+.pick:has(input:checked) .pick-dot { box-shadow:inset 0 0 0 5px var(--accent); background:var(--paper); }
+.pick-globe { color:var(--ink-3); }
+.pick:has(input:checked) .pick-globe, .pick-check { color:var(--accent); }
+.pick-check { margin-left:auto; visibility:hidden; }
+.pick:has(input:checked) .pick-check { visibility:visible; }
+.pick-line { font:350 13px/18px var(--font-sans); color:var(--ink-2); }
+.pick-note {
+  align-self:flex-start; display:inline-flex; align-items:center; height:20px; padding:0 8px;
+  border-radius:var(--radius-pill); box-shadow:inset 0 0 0 1px var(--line);
+  font:350 12px/1 var(--font-sans); color:var(--ink-2);
+}
+.pick-note:empty { display:none; }
+.pick-top .pick-note { margin-left:auto; }
+/* Region tiles keep the note's height, so a row of them lines up. */
+.pick-region .pick-note:empty { display:inline-flex; visibility:hidden; }
+.kitchen-foot {
+  display:flex; align-items:center; gap:12px; padding-top:20px; border-top:1px solid var(--line);
+}
+.kitchen-foot .hint { max-width:380px; }
+
+.setup-col { display:flex; flex-direction:column; gap:8px; }
+.setup-paid {
+  margin:0; display:flex; align-items:center; gap:8px; font:350 13px/18px var(--font-sans); color:var(--ink-2);
+}
+.setup-paid .ic { color:var(--success); }
+
+.setup-foot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.setup-foot .row { margin-left:auto; gap:8px; }
+.setup-foot .btn-primary, .setup-foot .btn-secondary { height:var(--control-md); padding:0 16px; font-size:14px; }
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .picks { gap:10px; }
+  .kitchen-form { gap:10px; }
+  .pick, .pick-region { gap:6px; padding:10px 12px; }
+  .pick-label { font-size:16px; line-height:20px; }
+  .pick-line { font-size:12px; line-height:16px; }
+  .kitchen-foot { padding-top:10px; }
+  .kitchen-foot .btn-lg { height:var(--control-lg); }
+}

@@ -1,0 +1,106 @@
+<template data-screen="install:running">
+  <section class="install">
+    <div class="brand-panel" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title">Heating the pan</h2>
+        <p class="lede">Nothing here can hurt your computer — the kitchen lives in
+          its own sealed box.</p>
+        <p class="hint">Good moment for a coffee.</p>
+        <p class="hint" data-when="resumed">Continuing setup after the restart — you don't need to do anything.</p>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="install:reboot">
+  <section class="install">
+    <div class="brand-panel brand-asleep" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title">Time for a quick nap</h2>
+        <p class="lede">Your computer needs one restart before the kitchen can open.
+          We'll pick up exactly where we left off — nothing is lost.</p>
+        <div class="row">
+          <button class="btn-primary" data-action="reboot-now">Restart now</button>
+          <button class="btn-secondary" data-action="go-home">I'll restart later</button>
+        </div>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="install:failed">
+  <section class="install install-failed">
+    <div class="brand-panel brand-burnt" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title">The burner wouldn't light</h2>
+        <p class="lede" data-field="action"></p>
+        <div class="row">
+          <button class="btn-primary" data-retry data-action="start-install"><span class="ic ic-refresh" aria-hidden="true"></span>Try this step again</button>
+          <button class="btn-secondary" data-action="start-over">Start over from scratch</button>
+          <button class="btn-ghost" data-action="send-report" data-screen="install:failed">Send report</button>
+        </div>
+        <details class="log" data-when="message"><summary>Show the log</summary>
+          <pre data-field="message"></pre>
+          <button class="btn-copy" data-action="copy-log">Copy log</button>
+          <button class="btn-copy btn-send" data-action="send-report" data-screen="install:failed">Send report</button></details>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="install:dead-end">
+  <section class="install install-failed">
+    <div class="brand-panel brand-burnt" aria-hidden="true">
+      <span class="brand-word"><span class="brand-mark"></span>eggie</span>
+      <div class="brand-art"><span class="art-egg"></span><span class="art-dot art-periwinkle"></span>
+        <span class="art-dot art-coral"></span><span class="art-dot art-orchid"></span>
+        <span class="art-pill">ubuntu 24.04</span></div>
+    </div>
+    <div class="install-main">
+      <div class="install-head">
+        <p class="overline" data-field="counter"></p>
+        <div class="bar"><span data-field="progress"></span></div>
+        <h2 class="title" data-field="title"></h2>
+        <p class="lede" data-field="text"></p>
+        <ul class="dead-others" data-others hidden></ul>
+        <div class="row">
+          <button class="btn-primary" data-when="help" data-action="open-help"><span class="ic ic-external" aria-hidden="true"></span>Show me how</button>
+          <button class="btn-secondary" data-action="start-install"><span class="ic ic-refresh" aria-hidden="true"></span>Check again</button>
+          <button class="btn-ghost" data-action="go-home">Not now</button>
+        </div>
+        <details class="log" data-when="message"><summary>Show the log</summary>
+          <pre data-field="message"></pre>
+          <button class="btn-copy" data-action="copy-log">Copy log</button>
+          <button class="btn-copy btn-send" data-action="send-report" data-screen="install:dead-end">Send report</button></details>
+      </div>
+      <div class="rows-col"><ol class="rows" data-rows></ol></div>
+    </div>
+  </section>
+</template>

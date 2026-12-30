@@ -48,6 +48,10 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
 - `core/cloud/` — the app's own Eggie account (`account.py`: device-code sign-in, `account.json`
   0600 next to `settings.json`, one refresh at a time) and `client.py` (`CloudClient`: kitchens,
   catalogs, agent keys), both straight to the service, not through the VM.
+- `core/app_update.py` — which `app-v*` release the **Update** button offers. A public app sees
+  public releases only. A release candidate (`constants.APP_CANDIDATE`, stamped by the release
+  workflow, never committed) and a machine with `EGGIE_APP_CANDIDATES=1` also see
+  `app-vX.Y.Z-rc.N`. Use `constants.APP_FULL_VERSION` wherever the app names itself.
 - `core/install.py`, `core/status.py`, `core/diagnose.py` — the setup steps, readiness probe and
   doctor, shared by the CLI and the desktop app.
 - `core/connect/` — `eggie connect` and the desktop app's Connect an agent (signed in with the app's account): `flow.Connector` joins

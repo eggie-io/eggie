@@ -1,0 +1,68 @@
+/* 3c: the steps beside the picture of the one picked; only that step shows its body. */
+.ready {
+  display:grid; grid-template-columns:340px minmax(0,1fr); gap:32px; padding:40px 56px 32px;
+}
+.ready-side { display:flex; flex-direction:column; gap:20px; min-width:0; }
+.ready-head { display:flex; flex-direction:column; gap:10px; }
+.ready-head .lede { font-size:15px; line-height:22px; }
+.ready-steps {
+  margin:0; padding:0; list-style:none; overflow:hidden;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md); box-shadow:var(--shadow-sm);
+}
+.ready-step + .ready-step { border-top:1px solid var(--line); }
+.ready-pick {
+  width:100%; display:grid; grid-template-columns:24px minmax(0,1fr); gap:14px; padding:14px 16px;
+  border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.ready-pick:hover { background:var(--hover); }
+.ready-step.picked .ready-pick { background:var(--accent-soft); }
+.ready-num {
+  width:24px; height:24px; display:grid; place-content:center; border-radius:50%;
+  background:var(--ink); color:var(--paper); font:500 12px/1 var(--font-mono);
+}
+.ready-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.ready-title { font:500 14px/24px var(--font-sans); color:var(--ink); overflow-wrap:anywhere; }
+.step-body { font:350 13px/18px var(--font-sans); color:var(--ink-2); overflow-wrap:anywhere; }
+.ready-step:not(.picked) .step-body { display:none; }
+.step-body p, .step-body ul, .step-body ol { margin:0; }
+.step-body p + p, .step-body p + ol, .step-body p + ul { margin-top:6px; }
+.step-body ol, .step-body ul { padding-left:18px; }
+.step-body li + li { margin-top:2px; }
+.step-body code, .step-body kbd {
+  font:400 12px/18px var(--font-mono); color:var(--ink); background:var(--hover);
+  padding:0 4px; border-radius:var(--radius-xs); word-break:break-all;
+}
+.ready-side .row { gap:8px; }
+.ready-media {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:20px; min-width:0;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md); box-shadow:var(--shadow-sm);
+}
+/* A picture fits the window's height, so it never needs the page scrolled to be seen whole. */
+.ready-media img {
+  display:block; max-width:100%; max-height:calc(100vh - 200px); height:auto; object-fit:contain;
+  border-radius:8px;
+}
+.ready-placeholder {
+  margin:auto; max-width:300px; text-align:center; font:350 13px/18px var(--font-sans); color:var(--ink-3);
+}
+/* A step's picture is a button that opens it in the viewer. */
+.ready-zoom {
+  position:relative; display:block; max-width:100%; padding:0; border:0; border-radius:8px;
+  background:none; cursor:zoom-in;
+}
+.zoom-badge, .viewer-close {
+  position:absolute; bottom:8px; right:8px; display:grid; place-content:center;
+  width:var(--control-sm); height:var(--control-sm); border-radius:var(--radius-pill);
+  background:var(--paper); border:1px solid var(--line-input); color:var(--ink); box-shadow:var(--shadow-md);
+}
+
+/* The window's minimum (about 784x521): smaller type and art instead of a long scroll. */
+@media (max-width: 960px), (max-height: 640px) {
+  .ready { grid-template-columns:260px minmax(0,1fr); gap:16px; padding:14px 32px 14px; }
+  .ready-side { gap:12px; }
+  .ready-head { gap:6px; }
+  .ready-pick { gap:10px; padding:8px 12px; }
+  .ready-side .btn-lg { height:var(--control-lg); padding:0 18px; }
+  .ready-media { padding:12px; }
+  .ready-media img { max-height:calc(100vh - 140px); }
+}

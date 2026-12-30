@@ -86,8 +86,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The release's own skills: the newest eggie-skills commit right now,
+      # frozen into the api image. Every install of this release installs that
+      # commit; a later merge into eggie-skills waits for the next release.
+      - name: Freeze the skills
+        id: skills
+        run: |
+          commit="$(git ls-remote https://github.com/eggie-io/eggie-skills refs/heads/main | cut -f1)"
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "could not read the newest commit of eggie-io/eggie-skills" >&2
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          [[ -s NOTES.md ]] || echo "No user-facing changes." > NOTES.md
+          printf '\nSkills: [eggie-skills@%s](https://github.com/eggie-io/eggie-skills/tree/%s)\n' \
+            "${commit:0:7}" "$commit" >> NOTES.md
+
       - name: Build and push the images
-        run: packaging/images/build.sh --push --version "$VERSION"
+        run: packaging/images/build.sh --push --version "$VERSION" --skills "${{ steps.skills.outputs.commit }}"
 
       - name: Tag the release
         run: |

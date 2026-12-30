@@ -1,0 +1,63 @@
+/* Install and first run: a decorative panel beside a column whose header
+   stays put. Only the steps card scrolls, so nine rows never push the
+   buttons off the 800x560 floor. */
+.install {
+  flex:1; min-height:0;
+  display:grid; grid-template-columns:300px minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+}
+.brand-panel {
+  position:relative; overflow:hidden;
+  background:
+    radial-gradient(360px 260px at 88% 20%, var(--hero-glow), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, .08) 1px, transparent 1px) 0 0 / 14px 14px,
+    var(--hero-bg);
+}
+.brand-panel .brand-word { color:var(--hero-ink); }
+.brand-asleep .brand-word, .brand-burnt .brand-word { color:var(--ink); }
+.brand-word {
+  position:absolute; left:28px; top:28px; display:flex; align-items:center; gap:.3em;
+  font:200 22px/1 var(--font-sans); letter-spacing:-.01em; color:var(--ink);
+}
+
+.art-egg { border-radius:50% 50% 46% 46% / 58% 58% 42% 42%; background:var(--gold); }
+.brand-art { position:absolute; left:0; top:50%; width:300px; height:285px; margin-top:-142px; }
+.brand-art > span { position:absolute; }
+.art-egg { left:83px; top:34px; width:138px; height:174px; box-shadow:inset -16px -16px 0 var(--orange); }
+.art-dot { border-radius:50%; }
+.art-periwinkle { left:208px; top:0; width:42px; height:42px; background:var(--periwinkle); }
+.art-coral { left:38px; top:218px; width:67px; height:67px; background:var(--coral); }
+.art-orchid { left:226px; top:189px; width:46px; height:46px; background:var(--orchid); }
+.art-pill {
+  left:120px; top:247px; height:27px; padding:0 13px; display:flex; align-items:center;
+  border-radius:var(--radius-pill); background:var(--accent); color:var(--on-accent);
+  font:500 12px/16px var(--font-mono); white-space:nowrap;
+}
+.brand-asleep { background:var(--hover); border-right:1px solid var(--line); }
+.brand-asleep .art-egg {
+  background:var(--raised);
+  box-shadow:inset 0 0 0 1px var(--line-strong), inset -16px -16px 0 var(--line);
+}
+.brand-asleep .art-dot { background:var(--line-strong); }
+.brand-asleep .art-pill { background:var(--line-strong); color:var(--ink-2); }
+.brand-burnt { background:var(--danger-soft); border-right:1px solid var(--line); }
+
+.install-main {
+  display:flex; flex-direction:column; gap:24px; min-width:0; min-height:0;
+  padding:40px 40px 24px;
+}
+.install-head { flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.install-head .overline { margin:0; min-height:16px; }
+.install-head .bar { max-width:320px; margin-bottom:8px; }
+.install-head .title { font-size:30px; line-height:36px; letter-spacing:-.02em; }
+.install-head .row { margin-top:8px; gap:12px; }
+.install-head details.log { align-self:stretch; }
+.install-head .log pre { max-height:120px; }
+.dead-others { margin:0; padding-left:20px; font:350 14px/20px var(--font-sans); color:var(--ink-2); }
+/* action falls back to a crash's message, which can be a whole traceback. */
+.install-head [data-field="action"] { max-height:72px; overflow:auto; overflow-wrap:anywhere; }
+
+.rows-col {
+  flex:1; min-height:0; overflow:auto;
+  background:var(--tile); border:1px solid var(--tile-line); border-radius:var(--radius-md);
+  box-shadow:var(--shadow-sm);
+}

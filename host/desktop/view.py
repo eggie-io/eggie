@@ -2,10 +2,10 @@
 
 No provider and no client -- nothing here ever reaches the VM, the network
 or the filesystem. That is what makes this the only module in host/desktop
-worth testing, and why api.py stays thin enough to read in one sitting.
+worth testing, and why api/ stays thin.
 
 No user-facing copy lives here but 1d's tile notes, prices and default name;
-ui/index.html holds the rest, so the design board stays its single source.
+ui/screens/ holds the rest, so the design board stays its single source.
 """
 from __future__ import annotations
 

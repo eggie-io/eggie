@@ -165,6 +165,25 @@ def test_install_guards_acl_on_the_package_before_using_setfacl():
     assert any("apt-get install -y acl" in l for l in _commands())
 
 
+def test_programs_in_the_vm_can_open_localhost_names():
+    # curl resolves *.localhost itself; Python and Node ask the system.
+    assert any("apt-get install -y libnss-myhostname" in l for l in _commands())
+
+
+def test_an_update_goes_on_when_the_localhost_package_cannot_be_installed(tmp_path):
+    script = INSTALL.read_text(encoding="utf-8")
+    start = script.index("if (( ! SITE )) && ! dpkg -s libnss-myhostname")
+    step = script[start:script.index("\nfi\n", start) + 4]
+    for name in ("dpkg", "apt-get"):
+        (tmp_path / name).write_text("#!/bin/sh\nexit 1\n")
+        (tmp_path / name).chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", f"set -euo pipefail\nSITE=0\n{step}echo went on"],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, capture_output=True, text=True)
+    assert result.stdout == "went on\n"
+    assert "libnss-myhostname" in result.stderr
+
+
 def test_projects_get_a_default_group_acl_after_the_sweep_and_before_the_api():
     # Containers and agents create under umask 022: without a default ACL,
     # which replaces the umask for new entries, their folders come out 2755.

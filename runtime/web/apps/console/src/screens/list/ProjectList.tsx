@@ -12,6 +12,7 @@ import { useOnboarding } from "../onboarding/Onboarding";
 import { DiscoveredBand } from "./DiscoveredBand";
 import { EmptyCounter } from "./EmptyCounter";
 import { ImportFolderModal } from "./ImportFolderModal";
+import { LocalAddressNotice } from "./LocalAddressNotice";
 import { NewProjectModal } from "./NewProjectModal";
 import { ProjectRow } from "./ProjectRow";
 import s from "./ProjectList.module.css";
@@ -69,6 +70,7 @@ export function ProjectList() {
         <>
           {deleted && <DeletedNotice result={deleted} />}
           {query.isError && <Notice tone="danger">{query.error.message}</Notice>}
+          <LocalAddressNotice />
           <header className={s.head}>
             <div className={s.heading}>
               <h1 className={s.title}>Your projects</h1>

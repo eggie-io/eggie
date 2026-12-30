@@ -103,6 +103,7 @@ catalogued yet".
 | `webview_unavailable` | — (`app_error`) | The window could not open (on Windows usually the missing WebView2 runtime). |
 | `uncaught` | — (`app_error`) | An exception nothing caught; `message` says which. |
 | `bridge_reply_lost` | — (`app_error`) | The window loaded a new page before a call's answer arrived; harmless. `message` is the function name. |
+| `local_name_unresolved` | — (`app_error`) | Setup worked, but this computer cannot find `*.local.eggie.space` (a router, VPN or DNS filter refuses it), so projects open at `.localhost` instead. Sent once per setup. `message` says what the lookup answered. |
 
 ## Error reports
 

@@ -57,6 +57,8 @@ At every level the rules below hold, and always give them the project's URL.
   image and build-time variables don't see Eggie's values. `eggie secret list` shows what is set and
   requested. Run one-off commands with `docker exec <container> …` (find it with `docker ps`); a
   `docker compose run` you start gets none of Eggie's values.
+- A project's address can change between `<name>.local.eggie.space` and `<name>.localhost` (when
+  the network blocks the first). Give the user the one `eggie status` prints now, not an earlier one.
 - Something broken? `eggie logs`.
 - A `domain  example.com  …` line under a project in `eggie status` is the user's own domain for
   it (cloud kitchen only). Only they add or remove one, on the project's **Custom domain** page

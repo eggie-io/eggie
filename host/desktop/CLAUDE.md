@@ -51,6 +51,8 @@ the old tkinter wizard. `cli.setup` launches it. Tests: `tests/host/desktop/`.
   the press, and the email only when ticked.
 - `lifecycle.py` / `settings.py` — pure launch-mode decision and the `settings.json` flags that
   must outlive the VM (`install-state.json` is deleted on reset).
+- Settings' address switch lives in the VM (`GET|PUT /local-address`), not in `settings.json`. It is read
+  only while the VM runs: dialling a stopped one would start it.
 - `ui/` — HTML/CSS/JS and bundled fonts, laid out as described below. Must work fully offline.
   This is **not** the browser console in `runtime/web/`; don't share assets between them.
 

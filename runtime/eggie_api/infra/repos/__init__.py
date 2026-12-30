@@ -12,6 +12,7 @@ from .projects import ProjectRepo
 from .pushed_projects import PushedProjectRepo
 from .secrets import SecretRepo
 from .sessions import SessionRepo
+from .settings import SettingRepo
 
 
 @dataclass(frozen=True)
@@ -26,9 +27,11 @@ class Repos:
     instance_pushes: InstancePushRepo
     pushed_projects: PushedProjectRepo
     domains: DomainRepo
+    settings: SettingRepo
 
     @classmethod
     def open(cls, db: Database) -> "Repos":
         return cls(db, ProjectRepo(db), SecretRepo(db), SessionRepo(db),
                    AccountRepo(db), GitHubRepo(db), CloudProjectRepo(db),
-                   InstancePushRepo(db), PushedProjectRepo(db), DomainRepo(db))
+                   InstancePushRepo(db), PushedProjectRepo(db), DomainRepo(db),
+                   SettingRepo(db))

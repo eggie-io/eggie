@@ -35,6 +35,12 @@ def _no_real_home(tmp_path, monkeypatch):
     assert default_install_dir().is_relative_to(home)
 
 
+@pytest.fixture(autouse=True)
+def _project_names_resolve(monkeypatch):
+    """A finished setup looks a project name up; no test may reach real DNS."""
+    monkeypatch.setattr("host.core.local_name.socket.gethostbyname", lambda name: "127.0.0.1")
+
+
 CONTEXT = {"app_version": "0.9.1", "os": "windows", "os_version": "10.0.26100", "arch": "AMD64"}
 
 

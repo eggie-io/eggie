@@ -8,7 +8,7 @@ from host.core.events import error_code, failure_reason
 from host.core.provider import ProviderError
 
 from ..lifecycle import turn_on_autostart_once
-from ..telemetry import who
+from ..telemetry import report_local_name, who
 from ..view import progress_event, rows_for, terminal_event
 from ..vm_sign_in import sign_in_vm
 from .base import ApiBase
@@ -67,6 +67,7 @@ class InstallApi(ApiBase):
             self._events.send("env_setup_succeeded",
                               {"duration_sec": int(self._clock() - started),
                                **self._provider.take_setup_telemetry()})
+            report_local_name(self._events)
             try:
                 turn_on_autostart_once(
                     self._settings, available=self._autostart_exe is not None,

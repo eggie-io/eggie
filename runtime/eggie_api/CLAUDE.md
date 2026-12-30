@@ -178,6 +178,13 @@ and a host release. Prefer additive changes.
   the root runner's `status.json` (`runtime/install/lib/agents.py`), one poll behind. Setup is only
   requested when the agent isn't connected and its setup isn't `installing`/`ready`, so Retry after
   `failed` is the same call. Manifests are read from `/opt/eggie/runtime/agents`.
+- **Local address** (`services/local_address.py`, table `settings`, v11) — local VM only (`None` on a site).
+  Every project is routed on its own host and on `<name>.localhost` (a second service on
+  `<service>.<name>.localhost`, not `--`: browsers count each `x.localhost` as its own site); `loader.shown_domain` picks which one
+  `urls`, `web` and a public address's `local_url` show. A thread looks a name up every 30 s (started in
+  `__main__`, so tests never reach DNS) and requests read its last answer. `GET|PUT /local-address`:
+  `mode` `auto`/`always` (the desktop app's setting) and `in_use`. The project row's `domain`, the health
+  probe and the hostname sent to the service never change.
 - **Desktop events** (`domain/desktop_events.py`, `services/desktop_events.py`) — `POST /desktop-events` relays the console's `signup_screen_shown` / `signup_started` to the service's `/v1/desktop-events` on a daemon thread and answers 202 `{}`. Any other event, key or pattern is a 400; failures are only logged.
 - **Runtime update** (`services/runtime_update.py`) — `GET|POST /api/runtime/update` (console only). Holds
   no state: `available.json` (written by `install/lib/update-check.sh`) and `status.json` (by

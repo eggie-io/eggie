@@ -23,6 +23,8 @@ class ProjectLoader:
         self._projects = projects
         # Set on a site after Domains exists: it reads through this loader.
         self.primary_url: Callable[[str], str | None] | None = None
+        # Set on a local VM: the domain to show in place of the project's own.
+        self.shown_domain: Callable[[str], str] = lambda domain: domain
 
     def dir(self, project_id: str) -> Path:
         return Path(self._config.projects_root) / project_id
@@ -67,7 +69,8 @@ class ProjectLoader:
                           f"the project definition cannot be read: {e}") from e
 
     def urls_for(self, project: Project, domain: str) -> list[str]:
-        urls = [self._config.public_url(host_for(project.id, web, domain))
+        shown = self.shown_domain(domain)
+        urls = [self._config.public_url(host_for(project.id, web, shown))
                 for web in project.webs]
         primary = self.primary_url(project.id) if urls and self.primary_url else None
         return [primary, *urls[1:]] if primary else urls
@@ -80,7 +83,9 @@ class ProjectLoader:
             project = self.load(project_id)
         except EggieError:
             return []
-        hosts = [host_for(project.id, web, row["domain"]) for web in project.webs]
-        return [{"service": web.service, "hostname": host,
-                 "local_url": self._config.public_url(host)}
-                for web, host in zip(project.webs, hosts)]
+        # The service routes to the project's own hostname whichever is shown.
+        shown = self.shown_domain(row["domain"])
+        return [{"service": web.service,
+                 "hostname": host_for(project.id, web, row["domain"]),
+                 "local_url": self._config.public_url(host_for(project.id, web, shown))}
+                for web in project.webs]

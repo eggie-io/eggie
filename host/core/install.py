@@ -417,8 +417,11 @@ class VerificationFailed(RuntimeError):
 
 
 def _default_http_get(url: str) -> int:
-    from urllib.request import urlopen
-    with urlopen(url, timeout=30) as response:
+    from urllib.request import ProxyHandler, build_opener
+
+    from .local_name import loopback_request
+    # No system proxy: it could not reach a project on this computer.
+    with build_opener(ProxyHandler({})).open(loopback_request(url), timeout=30) as response:
         return response.status
 
 

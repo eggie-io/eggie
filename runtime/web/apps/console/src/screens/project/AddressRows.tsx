@@ -39,7 +39,7 @@ export function AddressRows({ web, live, publicUrls }: { web: WebEntry[]; live: 
           <Fragment key={entry.url}>
             <AddressRow url={entry.url} label={entry.primary ? "The app itself" : entry.service} live={live} />
             {publicUrls
-              ?.filter((p) => p.local_url === entry.url)
+              ?.filter((p) => p.service === entry.service)
               .map((p) => <AddressRow key={p.url} url={p.url} label="Public" isPublic />)}
           </Fragment>
         ))}

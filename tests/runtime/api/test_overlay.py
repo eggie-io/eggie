@@ -37,6 +37,19 @@ def test_two_web_services_get_distinct_hosts_and_routers():
     assert api["traefik.http.routers.shop--api.rule"] == "Host(`api--shop.d.io`)"
 
 
+def test_a_second_domain_routes_every_web_service_on_both_hosts():
+    ov = build_overlay("shop", [
+        WebSpec("frontend", 3000),
+        WebSpec("api", 4000, subdomain="api"),
+    ], "d.io", also_on="localhost")
+    fe = ov["services"]["frontend"]["labels"]
+    api = ov["services"]["api"]["labels"]
+    assert fe["traefik.http.routers.shop--frontend.rule"] == \
+        "Host(`shop.d.io`) || Host(`shop.localhost`)"
+    assert api["traefik.http.routers.shop--api.rule"] == \
+        "Host(`api--shop.d.io`) || Host(`api.shop.localhost`)"
+
+
 def test_every_service_gets_the_secret_names_and_web_routing_is_kept():
     ov = build_overlay("p", [WebSpec("web", 80)], "d.io",
                        services=["web", "worker"], secret_names={"B", "A"})

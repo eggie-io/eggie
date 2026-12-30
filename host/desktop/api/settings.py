@@ -32,6 +32,23 @@ class SettingsApi(ApiBase):
             return {"ok": False, "error": str(e)}
         return {"ok": True, "error": ""}
 
+    def local_address(self) -> dict:
+        return self._local_address(lambda client: client.local_address())
+
+    def set_local_address(self, always: bool) -> dict:
+        return self._local_address(
+            lambda client: client.set_local_address("always" if always else "auto"))
+
+    def _local_address(self, call) -> dict:
+        try:
+            # Asked first: dialling a stopped VM would start it.
+            if not self._provider.running():
+                raise RuntimeError("Start Eggie on this computer to change this.")
+            view = call(self._client_factory(self._provider))
+        except Exception as e:
+            return {"available": False, "always": False, "error": str(e)}
+        return {"available": True, "always": view["mode"] == "always", "error": ""}
+
     def quit(self, force: bool) -> dict:
         if ((self.jobs.running() or self._setup_elsewhere())
                 and not force and not self._quitting):

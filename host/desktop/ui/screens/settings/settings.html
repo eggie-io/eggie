@@ -7,6 +7,15 @@
     </label>
     <p class="hint" data-when="unavailable">Only an installed Eggie can open when you sign in.</p>
     <p class="hint" data-field="error"></p>
+    <div data-when="vm_exists">
+      <label class="setting">
+        <input type="checkbox" data-setting="local-address" data-action="toggle-local-address" disabled>
+        <span>Always use addresses that work without internet</span>
+      </label>
+      <p class="hint">Projects open at my-shop.localhost instead of my-shop.local.eggie.space.
+        Turn this on if project pages don't open.</p>
+      <p class="hint" data-field="address_error"></p>
+    </div>
     <div class="setting-account" data-when="signed_in">
       <p><span data-when="email">Signed in as <b data-field="email"></b></span>
         <span data-when="no_email">Signed in to Eggie</span></p>

@@ -77,6 +77,13 @@ if ! dpkg -s acl >/dev/null 2>&1; then
   fi
 fi
 
+# Lets every program in the VM open <name>.localhost, a project's address when
+# the network refuses the usual one. Not fatal: browsers do not need it.
+if (( ! SITE )) && ! dpkg -s libnss-myhostname >/dev/null 2>&1; then
+  { apt-get update && apt-get install -y libnss-myhostname; } \
+    || echo "could not install libnss-myhostname: programs in this machine may not open .localhost addresses" >&2
+fi
+
 # Absolute path throughout: if Docker Desktop's CLI is on PATH it would
 # talk to Desktop's engine instead of this VM's dockerd.
 test -x /usr/bin/docker || { echo 'docker-ce did not install /usr/bin/docker' >&2; exit 1; }

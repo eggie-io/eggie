@@ -9,6 +9,7 @@ import { filterRepos, repoRow, shouldLoadMore } from "../../github/view";
 import { relativeTime } from "../../projects/format";
 import type { Job } from "../../projects/types";
 import { slugify } from "../../projects/slugify";
+import { ProjectNameField } from "../ProjectNameField";
 import { WhatNext } from "../list/WhatNext";
 import s from "./GitHubModal.module.css";
 
@@ -142,13 +143,12 @@ export function RepoPicker({ login, pick, onDone }: { login: string; pick: RepoP
                     if (slugify(name) && !clone.isPending) pick.start(repo.full_name, name);
                   }}
                 >
-                  <TextField
+                  <ProjectNameField
                     label="Name the new project"
                     value={name}
                     onChange={(id) => pick.setNaming({ ...naming, id, error: null })}
-                    autoFocus
                     error={naming.error ?? undefined}
-                    hint={slugify(name) ? <>It'll be called <strong>{slugify(name)}</strong></> : undefined}
+                    preview={(slug) => <>It'll be called <strong>{slug}</strong></>}
                   />
                 </form>
               )}

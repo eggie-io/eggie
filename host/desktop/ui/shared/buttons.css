@@ -39,6 +39,8 @@
   --icon:var(--i-copy);
   margin-top:var(--space-2); height:var(--control-sm); padding:0 var(--space-3);
   background:transparent; color:var(--ink); font-size:13px;
+  /* On the baseline, a button with an icon sits higher than one without. */
+  vertical-align:middle;
 }
 .btn-copy:hover:not(:disabled) { background:var(--hover); }
 .row > .btn-copy { margin-top:0; }

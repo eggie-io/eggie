@@ -35,7 +35,8 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), a cleaned `message`, and `where` (below) |
 
 `reason` is the cleaned message the setup log shows for the failed step. A long one keeps its
-first 60 characters and its end, 200 in all; so does `message`.
+first 60 characters and its end, 200 in all; so does `message`. When Windows could not turn on a
+feature, `reason` holds the function and code Windows logged, not the sentence.
 
 `where` is the place in the app's code that raised the error, as
 `<module>.<function>:<line>` (for example `host.core.install.run_install:210`):
@@ -64,6 +65,7 @@ catalogued yet".
 | `macos_too_old` | preflight | macOS older than 13. |
 | `elevation_declined` | remediate, create_vm | The user dismissed the Windows administrator prompt (turning on WSL features, or forwarding a port). |
 | `wsl_features_failed` | remediate | `wsl --install --no-distribution` (turning on Virtual Machine Platform / WSL) failed. |
+| `wsl_features_still_off` | remediate | Turning the features on succeeded and Windows restarted, but Virtual Machine Platform is still off. |
 | `wsl_update_failed` | remediate | `wsl --update` (installing Store WSL) failed after up to three tries, or could not be run. |
 | `download_failed` | fetch_image, install_runtime | The Ubuntu image or the Lima download could not be fetched (network). |
 | `checksum_mismatch` | fetch_image, install_runtime | A download finished but its SHA-256 did not match. |

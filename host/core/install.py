@@ -84,10 +84,9 @@ class Progress:
 class Step:
     name: str
     run: Callable[..., str | None]
-    # Run on every invocation, never recorded as done. Two kinds of step need
-    # this: the ones that prove or report the outcome, and the ones whose
-    # product lives in the VM -- which can be destroyed without setup ever
-    # hearing about it, leaving the state file claiming a distro that is gone.
+    # Run on every invocation, never recorded as done. For the steps that prove
+    # or report the outcome, and those whose product can go away without setup
+    # hearing about it: the VM, or a Windows feature.
     always_run: bool = False
     # Plain-language next move for the user when this step fails.
     action: str = ""
@@ -533,8 +532,9 @@ def finish_step(location, terminal: str) -> str:
 
 _ACTIONS = {
     "preflight": "This computer could not be checked. Restart it and run setup again.",
-    "remediate": "Windows features could not be turned on. Restart the computer "
-                 "and run setup again.",
+    "remediate": "Windows couldn't turn on what Eggie needs. Install any waiting "
+                 "Windows updates, restart the computer and try again. If it fails "
+                 "the same way, send us the report.",
     "reboot_gate": "Restart the computer and run setup again.",
     "fetch_image": "The Linux image could not be downloaded — the internet "
                    "connection was unavailable. Run setup again and the download "
@@ -547,9 +547,9 @@ _ACTIONS = {
                        "connection resumes on the next run; a checksum "
                        "mismatch starts the download over; an unsupported "
                        "processor cannot run Lima at all. Run setup again.",
-    "create_vm": "The virtual machine could not be created or started. Restart "
-                 "the computer, make sure there is at least 10 GB free, and "
-                 "run setup again.",
+    "create_vm": "The virtual machine could not be created or started. Make sure "
+                 "there is at least 10 GB free and try again. If it fails the same "
+                 "way, send us the report.",
     # Neither sentence below may say where the detail is: the headless CLI
     # prints this action after the detail, the wizard shows this action AS
     # the detail label with the raw error in the log box beneath it -- "above"
@@ -572,6 +572,9 @@ _CODE_ACTIONS = {
     "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
                          "usually fixes itself: wait a minute and try again. If it "
                          "keeps failing, restart your computer and try once more.",
+    "wsl_features_still_off": "Virtual Machine Platform is still off. Open \"Turn Windows "
+                              "features on or off\" from the Start menu, tick it and "
+                              "restart. If that doesn't help, send us the report.",
     "bootstrap_no_network": "Eggie's virtual machine couldn't reach the sites it installs "
                             "from. A VPN, an antivirus or a company network often blocks "
                             "them: pause it and try again. The log says what was blocked. "
@@ -635,15 +638,16 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
     # wait for, and a step list that showed both would be describing Windows.
     if provider.remediable:
         steps += [
-            step("remediate", lambda say: remediate_step(provider, say), says=True),
-            step("reboot_gate", gate),
+            step("remediate", lambda say: remediate_step(provider, say), says=True,
+                 always_run=True),
+            step("reboot_gate", gate, always_run=True),
         ]
-    # Only the steps above may be remembered across runs: they are facts about
-    # this computer. Everything below is a fact about the VM, and each
-    # re-derives it cheaply -- fetch() returns on a matching digest, create() on
-    # an existing distro, bootstrap() on a matching guest marker -- so re-running
-    # them costs seconds and skipping them costs a WSL_E_DISTRO_NOT_FOUND
-    # minutes later.
+    # Only preflight may be remembered across runs: Windows features can go off
+    # again, or never come on after the restart. Everything below is a fact
+    # about the VM, and each re-derives it cheaply -- fetch() returns on a
+    # matching digest, create() on an existing distro, bootstrap() on a matching
+    # guest marker -- so re-running them costs seconds and skipping them costs a
+    # WSL_E_DISTRO_NOT_FOUND minutes later.
     if image is not None:
         steps.append(step("fetch_image", fetch_image, always_run=True, progress=True))
     # On disk, not in memory: a setup that fails between creating the VM and

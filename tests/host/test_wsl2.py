@@ -1,6 +1,8 @@
 import pytest
 
 from pathlib import Path
+from host.core.events import error_code, failure_reason
+from host.core.provider import ProviderError
 from host.providers.wsl2 import Wsl2Provider
 
 
@@ -497,3 +499,30 @@ def test_failures_carry_their_catalogued_code(tmp_path):
     with pytest.raises(FileNotFoundError) as e:
         make(FakeRunner(), rootfs=tmp_path / "missing").create()
     assert e.value.code == "rootfs_missing"
+
+
+def test_a_warning_from_wsl_does_not_hide_why_the_import_failed(tmp_path):
+    # WSL prints warnings on stderr and the error itself on stdout.
+    rootfs = tmp_path / "u.wsl"
+    rootfs.write_bytes(b"x")
+    r = FakeRunner(
+        stdout="WSL2 is unable to start.\r\nError code: Wsl/Service/RegisterDistro/"
+               "CreateVm/HCS/HCS_E_HYPERV_NOT_INSTALLED\r\n".encode("utf-16-le"),
+        stderr="wsl: Failed to detect nested virtualization support, error: "
+               "HCS_E_SERVICE_NOT_AVAILABLE\r\n".encode("utf-16-le"),
+        returncode=4294967295)
+    provider = Wsl2Provider(install_dir=tmp_path / "vm", rootfs=rootfs, runner=r)
+    with pytest.raises(ProviderError) as e:
+        provider.create()
+    assert "nested virtualization" in str(e.value)
+    # The event keeps 200 characters; WSL's code is the last line of a long text.
+    assert "CreateVm/HCS/HCS_E_HYPERV_NOT_INSTALLED" in failure_reason(e.value, home="", user="")
+
+
+def test_the_error_code_is_the_errors_own_not_a_warnings(tmp_path):
+    r = FakeRunner(stdout="Nope.\r\nError code: Wsl/Service/0x80070005\r\n".encode("utf-16-le"),
+                   stderr="wsl: a warning, error: 0x80041002\r\n".encode("utf-16-le"),
+                   returncode=1)
+    with pytest.raises(ProviderError) as e:
+        make(r).destroy()
+    assert error_code(e.value) == "vm_remove_failed:0x80070005"

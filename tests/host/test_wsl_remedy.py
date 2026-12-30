@@ -1,5 +1,9 @@
+import threading
+import time
+
 import pytest
 
+from host.core.events import error_code
 from host.providers.wsl2 import ELEVATION_DECLINED, RUNONCE_KEY, Wsl2Provider
 
 HEALTHY_FACTS = dict(
@@ -167,11 +171,12 @@ def test_the_row_says_it_is_trying_again_while_it_waits(tmp_path):
 
     def say(message):
         said.append(message)
-        heard.set()
+        if message == RETRYING:
+            heard.set()
 
     provider, _ = _updating(tmp_path, [1, 0], 0, between=lambda: heard.wait(5))
     provider.apply_remedy("update_wsl", say)
-    assert said == [RETRYING]
+    assert said[1:] == [RETRYING]
 
 
 def test_a_status_file_left_by_an_earlier_run_is_not_counted(tmp_path):
@@ -224,3 +229,146 @@ def test_an_elevator_that_breaks_surfaces_its_own_error(tmp_path):
     provider = make(install_dir=tmp_path / "vm", elevator=broken)
     with pytest.raises(OSError, match="ShellExecuteExW"):
         provider.apply_remedy("update_wsl", lambda message: None)
+
+
+FEATURES_OFF = {**HEALTHY_FACTS, "vm_platform_on": False}
+
+
+def _features(tmp_path, *, booted_at, facts=FEATURES_OFF, elevator=None, **kwargs):
+    """A provider in a fresh process, as after a restart, on the same disk."""
+    calls = []
+    provider = make(install_dir=tmp_path / "vm", facts=lambda: dict(facts),
+                    boot_time=lambda: booted_at,
+                    elevator=elevator or (lambda exe, args: calls.append(args) or 0), **kwargs)
+    return provider, calls
+
+
+def _remedy(provider, say=lambda message: None):
+    for check in provider.preflight().fixable:
+        provider.apply_remedy(check.remedy, say)
+
+
+def test_features_still_off_after_the_restart_stop_instead_of_restarting_again(tmp_path):
+    before, _ = _features(tmp_path, booted_at=time.time() - 3600)
+    _remedy(before)
+    assert before.reboot_required()
+
+    after, calls = _features(tmp_path, booted_at=time.time() + 60)
+    with pytest.raises(RuntimeError) as e:
+        _remedy(after)
+    assert e.value.code == "wsl_features_still_off"
+    assert calls == [] and not after.reboot_required()
+
+    # Trying again must be able to work: the person may have changed something.
+    again, calls = _features(tmp_path, booted_at=time.time() - 60)
+    _remedy(again)
+    assert len(calls) == 1 and again.reboot_required()
+
+
+def test_setup_reopened_before_the_restart_asks_for_it_without_a_second_prompt(tmp_path):
+    booted = time.time() - 3600
+    _remedy(_features(tmp_path, booted_at=booted)[0])
+    reopened, calls = _features(tmp_path, booted_at=booted)
+    _remedy(reopened)
+    assert calls == [] and reopened.reboot_required()
+
+
+def test_features_that_came_on_are_forgotten_so_turning_them_off_later_is_fixed(tmp_path):
+    _remedy(_features(tmp_path, booted_at=time.time() - 3600)[0])
+    _remedy(_features(tmp_path, booted_at=time.time() + 60,
+                      facts={**HEALTHY_FACTS, "vm_platform_on": True})[0])
+    later, calls = _features(tmp_path, booted_at=time.time() + 120)
+    _remedy(later)
+    assert len(calls) == 1 and later.reboot_required()
+
+
+def test_wsl_status_failing_after_the_restart_does_not_stop_setup(tmp_path):
+    # Only the platform itself proves the features are off; an older wsl.exe
+    # also fails --status for reasons the VM does not care about.
+    facts = {**HEALTHY_FACTS, "wsl_version_text": "", "wsl_features_enabled": False,
+             "vm_platform_on": True}
+    _features(tmp_path, booted_at=time.time() - 3600,
+              facts=facts)[0].apply_remedy("enable_wsl_features")
+    after, calls = _features(tmp_path, booted_at=time.time() + 60, facts=facts)
+    after.preflight()
+    after.apply_remedy("enable_wsl_features")
+    assert calls == [] and not after.reboot_required()
+
+
+@pytest.mark.parametrize("boots, prompts", [(True, 0), (False, 1)])
+def test_a_vm_that_runs_without_the_platform_is_left_alone(tmp_path, boots, prompts):
+    # Hyper-V alone can run it; a prompt and a restart would fix nothing.
+    def runner(argv):
+        listing = "-l" in argv
+        return type("R", (), {"returncode": 0 if listing or boots else 1, "stderr": b"",
+                              "stdout": "eggie-vm".encode("utf-16-le") if listing else b""})()
+    provider, calls = _features(tmp_path, booted_at=0, runner=runner)
+    _remedy(provider)
+    assert len(calls) == prompts and provider.reboot_required() is bool(prompts)
+
+
+def test_a_hung_vm_does_not_keep_the_features_off(tmp_path):
+    def runner(argv):
+        listing = "-l" in argv
+        return type("R", (), {
+            "returncode": 0 if listing else 1, "stdout": b"eggie-vm" if listing else b"",
+            "stderr": b"" if listing else b"Wsl/Service/CreateInstance/0x8007274c"})()
+    provider, calls = _features(tmp_path, booted_at=0, runner=runner)
+    _remedy(provider)
+    assert len(calls) == 1 and provider.reboot_required()
+
+
+def _dism_log(root, *lines):
+    log = root / "Logs" / "DISM" / "dism.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("\n".join(lines) + "\n")
+
+
+def test_a_failed_feature_says_what_windows_logged(tmp_path):
+    def fails(exe, args):
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        _dism_log(
+            tmp_path / "Windows",
+            "2026-01-01 10:00:00, Error                 DISM   DISM Package Manager: PID=1 "
+            "TID=2 An old failure. - COld(hr:0x80070003)",
+            f"{now}, Error                 DISM   DISM Package Manager: PID=9 TID=8 Failed "
+            r"to open \\fs01.corp\images\sxs for C:\Users\Other Admin. "
+            "- CDISMPackageManager::Internal_Finalize(hr:0x800f0922)",
+            f"{now}, Info                  DISM   DISM.EXE: PID=9 TID=8 Exiting")
+        return 4294967295
+
+    provider, _ = _features(tmp_path, booted_at=0, elevator=fails,
+                            env={"SystemRoot": str(tmp_path / "Windows")})
+    with pytest.raises(RuntimeError) as e:
+        _remedy(provider)
+    assert "CDISMPackageManager::Internal_Finalize" in str(e.value)
+    # DISM names network shares and other people's folders, and this text is sent.
+    assert "fs01" not in str(e.value) and "Other Admin" not in str(e.value)
+    assert error_code(e.value) == "wsl_features_failed:0x800f0922"
+
+
+def test_an_old_windows_error_is_not_blamed_for_a_new_failure(tmp_path):
+    _dism_log(tmp_path / "Windows",
+              "2026-01-01 10:00:00, Error  DISM   DISM Package Manager: PID=1 TID=2 "
+              "An old failure. - COld(hr:0x80070003)")
+    provider, _ = _features(tmp_path, booted_at=0, elevator=lambda exe, args: 1,
+                            env={"SystemRoot": str(tmp_path / "Windows")})
+    with pytest.raises(RuntimeError) as e:
+        _remedy(provider)
+    assert error_code(e.value) == "wsl_features_failed"
+
+
+def test_a_long_wait_for_windows_says_it_is_still_going(tmp_path):
+    told = threading.Event()
+    said = []
+
+    def say(message):
+        said.append(message)
+        if len(said) == 2:
+            told.set()
+
+    ticks = iter(range(0, 10**6, 200))
+    provider, _ = _features(tmp_path, booted_at=0, clock=lambda: next(ticks),
+                            elevator=lambda exe, args: 0 if told.wait(10) else 1)
+    _remedy(provider, say)
+    assert len(said) == 2 and "still" in said[1].lower()

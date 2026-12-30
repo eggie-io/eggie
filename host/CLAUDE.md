@@ -90,6 +90,9 @@ output. Nothing may spawn `wsl.exe`/`limactl`.
 
 ## Things that will bite you
 
+- `wsl --status` exits 0 with Virtual Machine Platform off, and `wsl.exe` prints warnings on stderr
+  but the error itself on stdout. Ask Windows about the platform (`VM_PLATFORM_QUERY`), and never
+  report only one of the two streams.
 - WSL's service can hang (`Wsl/Service/CreateInstance/0x8007274c`, often after sleep) while
   `wsl -l --running` still lists `eggie-vm` — "listed as running" never proves it answers.
   `Wsl2Provider` raises `VmUnresponsive` from `exec()` and `_meta()` on that code; `recover()`

@@ -9,7 +9,7 @@ Run as root inside the VM (WSL, Lima, or a cloud VM). Tests: `tests/runtime/test
 Hosts fetch it from **`main`**, not from a tag, so an edit here reaches every installed host at once.
 That is why work lands on `dev` first: a VM on the dev channel installs and updates with `dev`'s
 copy, so a change is tried there before `main` serves it. `boot-update.sh` does the swap from
-`main` to the branch, because the desktop app names `main`'s URL whatever is installed.
+`main` to the branch, because a repair from the desktop app names `main`'s URL whatever is installed.
 Keep backward compatible: its env vars (`EGGIE_RUNTIME_REPO`, `EGGIE_RUNTIME_REF`,
 `EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_RUNTIME_BY_APP`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
 persisted to `/opt/eggie/site.env`), `EGGIE_CLOUD_URL`/`EGGIE_WEB_URL` (site mode only, the creating service's

@@ -62,7 +62,7 @@ main() {
   # shellcheck disable=SC1091
   source /opt/eggie/runtime.env
   # A branch updates with its own get.sh, so a change to it is tried there
-  # before main serves it. The desktop app always names main's.
+  # before main serves it. A repair from the desktop app names main's.
   if [[ -n "$branch" && "$EGGIE_RUNTIME_URL" == */main/runtime/install/get.sh ]]; then
     EGGIE_RUNTIME_URL="${EGGIE_RUNTIME_URL%/main/runtime/install/get.sh}/$branch/runtime/install/get.sh"
   fi

@@ -78,8 +78,8 @@ if (( release )); then
   say "Installing the latest released runtime"
   "$PY" -c '
 from host.providers import get_provider
-from host.core.install import update_runtime
-update_runtime(get_provider())'
+from host.core.bootstrap import bootstrap
+bootstrap(get_provider(), update=True)'
   say "Done. The VM runs $(vm cat /opt/eggie/runtime.version)"
   exit 0
 fi

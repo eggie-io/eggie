@@ -740,13 +740,14 @@ def reconnect_runtime(provider):
 
 def update_runtime(provider):
     """Move the VM to the newest release speaking an API this host supports, or
-    a VM on a branch to that branch's newest build: only follow_app leaves one."""
+    a VM on dev to dev's newest build: only follow_app takes one off it."""
     from host.client import ApiClient
+    from . import constants
     from .bootstrap import bootstrap
-    from .runtime_update import installed_ref, is_release
+    from .runtime_update import installed_ref
 
-    installed = installed_ref(provider)
-    bootstrap(provider, update=True, ref="" if is_release(installed) else installed)
+    on_dev = installed_ref(provider) == constants.DEV_BRANCH
+    bootstrap(provider, update=True, ref=constants.DEV_BRANCH if on_dev else "")
     return ApiClient.for_provider(provider)
 
 

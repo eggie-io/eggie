@@ -467,6 +467,33 @@ def test_a_failed_move_keeps_the_address_the_vm_updates_from(tmp_path, failure):
     assert (root / "runtime.env").read_text() == before
 
 
+@pytest.mark.parametrize(("installed", "seen", "ref"), [
+    ("runtime-v0.1.0", "dev", "dev"),     # the public app took the VM back meanwhile
+    ("dev", "runtime-v0.1.0", ""),        # a candidate moved it meanwhile
+])
+def test_an_updater_that_waited_while_an_app_moved_the_vm_does_not_undo_it(
+        tmp_path, installed, seen, ref):
+    result, root, docker = _update_run(tmp_path, installed=installed, EGGIE_RUNTIME_FROM=seen,
+                                       EGGIE_RUNTIME_REF=ref)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == installed
+    assert "install.sh" not in result.stdout and docker == ""
+
+
+def test_an_updater_still_updates_the_runtime_it_saw(tmp_path):
+    result, root, _ = _update_run(tmp_path, EGGIE_RUNTIME_FROM="runtime-v0.1.0")
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == "runtime-v0.2.0"
+
+
+def test_a_candidate_repairing_a_branch_a_person_chose_does_not_claim_it(tmp_path):
+    # Cut short, the VM has no marker, so the app names its branch as for a new one.
+    result, root, _ = _to_dev(tmp_path, installed="dev", interrupted=True, update=False)
+    assert result.returncode == 0, result.stderr
+    assert (root / "runtime.version").read_text().strip() == "dev"
+    assert not (root / BY_APP).exists()
+
+
 def test_a_finished_move_records_the_address_it_came_from(tmp_path):
     (tmp_path / "opt-eggie").mkdir()
     (tmp_path / "opt-eggie" / "runtime.env").write_text("EGGIE_RUNTIME_URL=https://main.invalid/get.sh\n")

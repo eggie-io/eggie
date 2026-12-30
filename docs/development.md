@@ -111,8 +111,9 @@ skills.
 
 To test a release candidate of the app you need none of the commands below: one built from `dev`
 [brings the `dev` runtime](releasing.md#which-runtime-an-app-brings) and the public release takes
-the VM back. The commands are for running `dev` with a public app or on a cloud VM, and a VM put on
-the channel by them stays there until you take it off.
+the VM back. So does the window run from source: it counts as a public app. The commands are for
+running `dev` with a public app or on a cloud VM, and a VM put on the channel by them stays there
+until you take it off.
 
 Put an existing VM on the channel (Windows, then macOS; on a cloud VM run the part in quotes as
 root):

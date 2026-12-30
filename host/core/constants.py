@@ -47,6 +47,8 @@ COMPOSE_FILE = "docker-compose.yml"
 # it finished; what gets installed, and which version, is decided in the VM.
 RUNTIME_URL = ("https://raw.githubusercontent.com/eggie-io/"
                "eggie/main/runtime/install/get.sh")
+# The branch whose runtime is tried before a release.
+DEV_BRANCH = "dev"
 RUNTIME_MARKER = f"{GUEST_ROOT}/runtime.version"
 # Names the branch an app moved this VM to; get.sh keeps it. Absent when a
 # person chose the branch, and then no app may move the VM off it.

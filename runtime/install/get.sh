@@ -224,6 +224,13 @@ main() {
   local ref installed="" update=0
   [[ "${EGGIE_RUNTIME_UPDATE:-}" == 1 ]] && update=1
   [[ -s "$MARKER" ]] && installed="$(cat "$MARKER")"
+  # The VM's own updater decided before it got the lock. An app that moved the
+  # VM in between has the last word.
+  if (( update )) && [[ -n "${EGGIE_RUNTIME_FROM:-}" && -n "$installed" \
+        && "$installed" != "$EGGIE_RUNTIME_FROM" ]]; then
+    echo "Eggie runtime $installed replaced $EGGIE_RUNTIME_FROM meanwhile; keeping it"
+    return 0
+  fi
   ref="$(resolve_ref "$REPO" "$MARKER")"
   # A release never changes under its name. A branch does: an update that
   # names the installed branch (boot-update.sh, once its images moved) installs
@@ -305,9 +312,10 @@ main() {
 
   # Before install.sh: cut short after it, the VM would pass for one a person
   # put on the branch. On a VM still on its release the note means nothing.
+  # A VM already on the branch keeps whoever put it there.
   local release=0
   [[ "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]] && release=1
-  if [[ "${EGGIE_RUNTIME_BY_APP:-}" == 1 ]] && (( ! release )); then
+  if [[ "${EGGIE_RUNTIME_BY_APP:-}" == 1 && "$installed" != "$ref" ]] && (( ! release )); then
     printf '%s\n' "$ref" > "$BY_APP"
     chmod 644 "$BY_APP"
   fi

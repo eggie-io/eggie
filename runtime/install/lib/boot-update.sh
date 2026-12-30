@@ -80,7 +80,7 @@ main() {
   # branch again; a release is always resolved from the tags.
   env -u EGGIE_RUNTIME_REF -u EGGIE_RUNTIME_REPAIR \
     ${branch:+EGGIE_RUNTIME_REF="$branch"} \
-    EGGIE_RUNTIME_UPDATE=1 EGGIE_RUNTIME_API="$api" \
+    EGGIE_RUNTIME_UPDATE=1 EGGIE_RUNTIME_API="$api" EGGIE_RUNTIME_FROM="$installed" \
     EGGIE_RUNTIME_URL="$EGGIE_RUNTIME_URL" EGGIE_RUNTIME_REPO="$EGGIE_RUNTIME_REPO" \
     bash -c "$script"
 }

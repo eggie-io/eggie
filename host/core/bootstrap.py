@@ -77,7 +77,9 @@ def _installed(provider) -> bool:
 
 def _entrypoint(ref: str) -> str:
     # dev's get.sh is tried with dev's runtime, before main serves it to everyone.
-    return constants.RUNTIME_URL.replace("/main/", "/dev/") if ref == "dev" else constants.RUNTIME_URL
+    if ref == constants.DEV_BRANCH:
+        return constants.RUNTIME_URL.replace("/main/", f"/{constants.DEV_BRANCH}/")
+    return constants.RUNTIME_URL
 
 
 def bootstrap(provider, *, source: str | None = None, repair: bool = False,

@@ -11,7 +11,7 @@ That is why work lands on `dev` first: a VM on the dev channel installs and upda
 copy, so a change is tried there before `main` serves it. `boot-update.sh` does the swap from
 `main` to the branch, because a repair from the desktop app names `main`'s URL whatever is installed.
 Keep backward compatible: its env vars (`EGGIE_RUNTIME_REPO`, `EGGIE_RUNTIME_REF`,
-`EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_RUNTIME_BY_APP`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
+`EGGIE_RUNTIME_REPAIR`, `EGGIE_RUNTIME_API`, `EGGIE_RUNTIME_UPDATE`, `EGGIE_RUNTIME_BY_APP`, `EGGIE_RUNTIME_FROM`, `EGGIE_SITE_HOST`/`EGGIE_SITE_DOMAIN` (site mode, both or neither,
 persisted to `/opt/eggie/site.env`), `EGGIE_CLOUD_URL`/`EGGIE_WEB_URL` (site mode only, the creating service's
 addresses, https, persisted to `site.env`)), the marker path
 `/opt/eggie/runtime.version`, and its exit semantics.
@@ -23,7 +23,8 @@ tag by `sort -V`, filtered to `EGGIE_RUNTIME_API` when set — the newest tag wh
 install also writes `/opt/eggie/runtime.env` (`EGGIE_RUNTIME_URL`, `EGGIE_RUNTIME_REPO`), the
 source a later update reads; an update writes it only once it succeeded.
 `EGGIE_RUNTIME_BY_APP=1` with a branch leaves its name in `/opt/eggie/runtime.by-app`: a release
-candidate of the desktop app moved this VM, so the public app may move it back. A release install
+candidate of the desktop app moved this VM, so the public app may move it back. It is not written on
+a VM already on that branch. A release install
 removes the file, and so does a person naming the ref themselves (no update mode). The whole flow — install, repair and update alike — runs under
 `flock /opt/eggie/update.lock`, so a host-started update and the boot unit can't interleave.
 
@@ -39,6 +40,8 @@ A no-op when the resolved ref is already installed, or sorts below an installed 
 `EGGIE_RUNTIME_REF` naming the installed **branch** installs it again, because a branch moves
 under its name (`boot-update.sh` asks for this once the branch's images changed). A branch with
 images of its own is installed, in every mode, at the commit they were built from, not its head.
+`EGGIE_RUNTIME_FROM` is the ref `boot-update.sh` decided from, before it had the lock: if something else
+is installed by then, an app moved the VM and the update stops.
 An update to a named ref is refused when the tree's `release.json` speaks an API outside
 `EGGIE_RUNTIME_API`. Otherwise: stage the new tree and
 `docker compose ... pull` its images before touching anything installed (with `EGGIE_VERSION`

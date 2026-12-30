@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -121,10 +122,11 @@ def test_a_failed_move_is_logged_and_does_not_stop_the_app(caplog):
     assert "could not reach github.com" in caplog.text
 
 
-@pytest.mark.parametrize(("installed", "ref"), [("dev", "EGGIE_RUNTIME_REF=dev"), (RELEASE, None)])
-def test_an_api_update_keeps_a_vm_on_its_branch(monkeypatch, installed, ref):
-    # A public app must not answer an unsupported API by leaving a branch
-    # somebody chose by hand.
+@pytest.mark.parametrize(("installed", "ref"), [
+    ("dev", "EGGIE_RUNTIME_REF=dev"), (RELEASE, None),
+    ("local", None),  # nothing to download under that name
+])
+def test_an_api_update_keeps_a_vm_on_dev_and_moves_any_other_to_a_release(monkeypatch, installed, ref):
     monkeypatch.setattr("host.client.ApiClient.for_provider", lambda provider: None)
     vm = Vm(installed)
     update_runtime(vm)
@@ -132,3 +134,16 @@ def test_an_api_update_keeps_a_vm_on_its_branch(monkeypatch, installed, ref):
     named = [part for part in command.split() if part.startswith("EGGIE_RUNTIME_REF")]
     assert named == ([ref] if ref else [])
     assert "EGGIE_RUNTIME_BY_APP" not in command
+
+
+@pytest.mark.parametrize("script", ["dev.sh", "dev-windows.ps1"])
+@pytest.mark.parametrize("installed", ["local", "dev"])
+def test_the_dev_scripts_release_flag_goes_to_a_release_from_any_runtime(monkeypatch, script, installed):
+    source = (Path(__file__).resolve().parents[2] / "scripts" / script).read_text(encoding="utf-8")
+    (code,) = [c for c in re.findall(r"-c '([^']*)'", source) if "print(" not in c]
+    vm = Vm(installed)
+    monkeypatch.setattr("host.providers.get_provider", lambda: vm)
+    monkeypatch.setattr("host.client.ApiClient.for_provider", lambda provider: None)
+    exec(code, {})
+    (command,) = vm.installs
+    assert "EGGIE_RUNTIME_UPDATE=1" in command and "EGGIE_RUNTIME_REF" not in command

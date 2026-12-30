@@ -184,6 +184,8 @@ and a host release. Prefer additive changes.
   `update-now.sh`) are read on every call, since the update recreates this container. POST bumps
   `update/request`; a bump nobody picked up in 2 minutes, or a `running` status older than 30, reads
   as `failed`. `available` is shown only when it is a newer `runtime-vX.Y.Z` than `runtime.version`.
+  On a branch install it is the branch's own name, dropped once `runtime.build` is newer than the check;
+  `installed` is `<branch> (<commit>)` from `runtime.build`, which a rolled back update leaves alone.
 - **Recipes** (`services/recipes.py`, `infra/recipe_zip.py`) — `GET /recipes` (published recipes
   with a `summary`) and `POST /recipes/{slug}/get` for `eggie recipe list|get`. `get` downloads the
   bundle from the Eggie service inside the request (no job), checks size and sha256, unpacks into

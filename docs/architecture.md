@@ -171,6 +171,10 @@ the console shows for a cloud kitchen; the desktop app ships its own). Agents us
   A running VM also checks every 6 h (`eggie-update-check.timer`, writes `/opt/eggie/update/available.json`);
   the console offers **Update now**, which bumps `/opt/eggie/update/request` and `eggie-update-now.path` runs the same flow.
 - **Desktop app.** On launch it checks `app-vX.Y.Z` GitHub releases and offers **Update**.
+- **Before a release.** Work lands on `dev`, not `main`. Test VMs follow the `dev` images (the dev
+  channel) the same way, by build instead of by tag, and the app is tried as a signed release
+  candidate, `app-vX.Y.Z-rc.N`, that only candidates and test machines are offered. A runtime
+  release also freezes the `eggie-skills` commit it installs. See [releasing.md](releasing.md).
 - **Two version numbers.** The release number lives only in the tag. `API_VERSION` is the
   wire protocol; bump it only for an incompatible change to a route the host calls, and ship a
   host that accepts it first. See [releasing.md](releasing.md).

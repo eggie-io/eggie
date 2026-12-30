@@ -4,6 +4,8 @@ twice. Nothing stops the two copies drifting except this test: a guest path or
 port that disagrees across the seam produces a VM the host cannot talk to,
 with no error naming the cause.
 """
+from pathlib import Path
+
 from eggie_api import constants as api_constants
 from host.core import constants as host_constants
 
@@ -108,3 +110,8 @@ def test_the_release_declares_the_api_number_the_service_speaks():
     root = Path(__file__).resolve().parent.parent
     release = json.loads((root / "runtime" / "release.json").read_text())
     assert release == {"api": api_constants.API_VERSION}
+
+
+def test_get_sh_and_the_host_agree_on_the_blocked_network_exit_code():
+    get_sh = Path(__file__).resolve().parents[1] / "runtime" / "install" / "get.sh"
+    assert f"\nNETWORK_EXIT={host_constants.BOOTSTRAP_NETWORK_EXIT}\n" in get_sh.read_text()

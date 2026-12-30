@@ -572,6 +572,10 @@ _CODE_ACTIONS = {
     "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
                          "usually fixes itself: wait a minute and try again. If it "
                          "keeps failing, restart your computer and try once more.",
+    "bootstrap_no_network": "Eggie's virtual machine couldn't reach the sites it installs "
+                            "from. A VPN, an antivirus or a company network often blocks "
+                            "them: pause it and try again. The log says what was blocked. "
+                            "If it keeps failing, send us the report.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
                           "again and choose Yes when Windows asks.",
 }

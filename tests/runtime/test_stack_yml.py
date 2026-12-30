@@ -116,6 +116,17 @@ def test_bootstrap_pins_a_traefik_that_docker_still_talks_to():
         f"traefik:v{match[1]}.{match[2]} requests Docker API 1.24, which docker-ce 29 refuses"
 
 
+def test_the_api_and_the_page_have_no_docker_healthcheck():
+    # Traefik leaves out a container until Docker calls it healthy, and Docker
+    # first looks 5 s after the start: the page would load with no /api behind it.
+    runtime = STACK.parent
+    services = _services()
+    for name, dockerfile in (("api", "eggie_api/Dockerfile"), ("web", "web/Dockerfile")):
+        assert "healthcheck" not in services[name]
+        lines = (runtime / dockerfile).read_text().splitlines()
+        assert not [line for line in lines if line.startswith("HEALTHCHECK")], dockerfile
+
+
 def _labels(service: dict) -> dict:
     return dict(label.split("=", 1) for label in service["labels"])
 

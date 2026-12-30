@@ -74,7 +74,7 @@ def test_only_rest_wiring_and_main_import_services():
 
 def test_no_package_directory_shadows_the_standard_library():
     # The image copies the package into its working directory, which is first
-    # on sys.path for `python -m` and the healthcheck's `python -c`; a top-level
+    # on sys.path for `python -m`; a top-level
     # `http/` once made `import http.client` fail inside the container.
     import sys
     tops = {p.name for p in API.iterdir() if p.is_dir() and p.name != "__pycache__"}

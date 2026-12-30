@@ -27,7 +27,7 @@ Tests never start a VM or use the network. Providers get a fake runner, and the 
 scripts run under `bash` with fake tools on `PATH`.
 
 CI (`.github/workflows/ci.yml`) runs these suites and the web tests on every PR and push to
-`main`. Its `runtime` job also installs the PR's runtime for real on a throwaway Ubuntu 24.04
+`dev` and `main`. Its `runtime` job also installs the PR's runtime for real on a throwaway Ubuntu 24.04
 runner, the way the host does in a new VM, and runs setup's checks against it
 (`scripts/ci/runtime_acceptance.py`). Don't run that script on your own machine: it installs
 Docker units, systemd units and an `eggie` account system-wide.
@@ -99,11 +99,56 @@ with `EGGIE_SKIP_PULL=1`, which skips the ghcr pull for the images built in the 
 To install a runtime other than the latest release, set `EGGIE_RUNTIME_REF=<branch|tag>`. A branch
 runs the images pushed under its name (`packaging/images/build.sh --push --tag <branch>`) when ghcr
 has both, the newest release's otherwise; `EGGIE_IMAGE_VERSION=<tag>` overrides either. To
-fetch the installer from somewhere else, set `EGGIE_RUNTIME_URL`.
+fetch the installer from somewhere else, set `EGGIE_RUNTIME_URL`. Do not push images as `dev` by
+hand: that tag is the dev channel and every VM on it would follow.
+
+### The dev channel
+
+What is merged into `dev` can be run on a test VM without a release. The **Dev runtime** workflow
+pushes `eggie-api:dev` and `eggie-web:dev` after every merge that touches the runtime. A VM
+installed from the branch `dev` runs those images, the install scripts from `dev` and the newest
+skills.
+
+Put an existing VM on the channel (Windows, then macOS; on a cloud VM run the part in quotes as
+root):
+
+```powershell
+wsl -d eggie-vm -u root -- bash -lc "curl -fsSL https://raw.githubusercontent.com/eggie-io/eggie/dev/runtime/install/get.sh | EGGIE_RUNTIME_REF=dev bash"
+```
+
+```bash
+limactl shell eggie-vm -- sudo bash -lc "curl -fsSL https://raw.githubusercontent.com/eggie-io/eggie/dev/runtime/install/get.sh | EGGIE_RUNTIME_REF=dev bash"
+```
+
+From then on it keeps itself current. At every start, and every 6 hours while it runs, it asks
+ghcr whether the `dev` images changed (`runtime/install/lib/branch-images.sh`). A start updates
+at once; a running VM shows **Update available** in the console, and **Update now** installs the
+build. The update panel says `dev` with the commit it was built from, the desktop app's footer
+`dev`. The images name their commit and the VM installs that commit's scripts with them, not the
+head of `dev`, so a merge shows up some minutes later, when the workflow has finished. An update
+that failed or was cut short is tried again at the next start; until then a failed one leaves the
+old scripts with the new images. A build with a new API number is refused, and the console says so:
+update the desktop app first, or on a cloud VM run the install command again.
+
+Take it off the channel, back to the latest release, with the same command without the ref and
+from `main`:
+
+```powershell
+wsl -d eggie-vm -u root -- bash -lc "curl -fsSL https://raw.githubusercontent.com/eggie-io/eggie/main/runtime/install/get.sh | bash"
+```
+
+To set up a new machine straight onto the channel, set `EGGIE_RUNTIME_REF=dev` and
+`EGGIE_RUNTIME_URL=https://raw.githubusercontent.com/eggie-io/eggie/dev/runtime/install/get.sh`
+in the environment before the app's first setup.
+
+The desktop app has its own test builds, the release candidates: see
+[releasing.md](releasing.md#the-flow-dev-test-publish). `EGGIE_APP_CANDIDATES=1` in a test
+machine's environment makes a public app there offer them.
 
 To run against a service other than production (staging), pass `--service <url>` (`-Service <url>`
 on Windows), the service's web app address; its API is `<url>/api`. It writes `EGGIE_CLOUD_URL`
-and `EGGIE_WEB_URL` into the VM's `/opt/eggie/.env` and sends the window's events there. The fast
+and `EGGIE_WEB_URL` into the VM's `/opt/eggie/.env`, and starts the window with
+`EGGIE_WEB_APP_URL`, `EGGIE_SERVICE_API_URL` and `EGGIE_EVENTS_URL` pointing at it. The fast
 loop keeps it; `--full` and `--release` go back to production unless you pass it again, and
 `--service prod` goes back explicitly.
 

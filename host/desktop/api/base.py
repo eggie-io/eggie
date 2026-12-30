@@ -124,8 +124,11 @@ class ApiBase:
 
     def _default_app_update(self):
         from host.core import app_update
-        return app_update.check(current=constants.APP_VERSION,
-                                asset_name=self._provider.installer_asset)
+        candidates = (app_update.is_candidate(constants.APP_FULL_VERSION)
+                      or self._env.get(app_update.CANDIDATES_ENV) == "1")
+        return app_update.check(current=constants.APP_FULL_VERSION,
+                                asset_name=self._provider.installer_asset,
+                                candidates=candidates)
 
     @staticmethod
     def _default_quit():

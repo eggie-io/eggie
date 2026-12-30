@@ -12,10 +12,17 @@ the runtime cannot end up pointing at different files.
 
 # The desktop app's own version, shown on the status screen and in the
 # diagnostics text. Bumped with pyproject.toml's.
-APP_VERSION = "0.3.5"
+APP_VERSION = "0.3.6"
+# "rc.N" in a release candidate build and nowhere else: the release workflow
+# stamps it into the checkout it builds (scripts/ci/app_release.py). Always
+# empty in the repository, which tests/host/test_app_version.py holds.
+APP_CANDIDATE = ""
+# What the app calls itself: "0.3.6", or "0.3.6-rc.1" for a candidate.
+APP_FULL_VERSION = f"{APP_VERSION}-{APP_CANDIDATE}" if APP_CANDIDATE else APP_VERSION
 
-# Desktop app releases are tagged app-vX.Y.Z on this repository. runtime-v*
-# releases share the list and only its first page is read, so ask for the max.
+# Desktop app releases are tagged app-vX.Y.Z on this repository, candidates
+# app-vX.Y.Z-rc.N. runtime-v* releases share the list and only its first page
+# is read, so ask for the max.
 HOST_RELEASES_URL = "https://api.github.com/repos/eggie-io/eggie/releases?per_page=100"
 
 GUEST_ROOT = "/opt/eggie"

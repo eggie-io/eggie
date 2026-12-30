@@ -54,7 +54,7 @@ class UpdatesApi(ApiBase):
     def check_app_update(self) -> dict:
         self._app_release = self._app_update_fn()
         return {"available": self._app_release.version if self._app_release else "",
-                "app_version": constants.APP_VERSION}
+                "app_version": constants.APP_FULL_VERSION}
 
     def start_app_update(self) -> dict:
         from host.core import download

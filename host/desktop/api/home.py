@@ -61,7 +61,7 @@ class HomeApi(ApiBase):
             "kitchen_id": screen.message if screen.name == "connect" else "",
             "route": route,
             "state": state,
-            "app_version": constants.APP_VERSION,
+            "app_version": constants.APP_FULL_VERSION,
             "runtime_version": readiness.runtime_version or "",
             "problem": readiness.problem,
             # The install screen's notice explains why the window reopened

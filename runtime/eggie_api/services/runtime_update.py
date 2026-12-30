@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -38,15 +39,30 @@ class RuntimeUpdate:
                  clock: Callable[[], float] = time.time):
         self._dir = Path(update_dir)
         self._marker = Path(marker)
+        self._build = self._marker.with_name("runtime.build")
         self._clock = clock
         self._lock = threading.Lock()
 
     def status(self) -> dict:
+        state, error = self._state()
+        branch = self._branch()
+        if branch:
+            # A VM installed from a branch (the dev channel) follows that
+            # branch's images. The name never changes, so the build tells one
+            # install from the next: the console reloads when it moves, and a
+            # rolled back update, which leaves it alone, still shows its error.
+            offer = self._dir / "available.json"
+            # An install since the last check may have been that very build.
+            offered = (self._json(offer).get("available") == branch
+                       and self._mtime(offer) >= self._mtime(self._build))
+            build = self._build_id(branch)
+            return {"installed": f"{branch} ({build})" if build else branch,
+                    "available": f"{branch} (newer build)" if offered else None,
+                    "state": state, "error": error}
         installed = self._installed()
         available = self._available()
         if installed is None or available is None or available <= installed:
             available = None
-        state, error = self._state()
         return {"installed": _show(installed), "available": _show(available),
                 "state": state, "error": error}
 
@@ -69,6 +85,26 @@ class RuntimeUpdate:
             return _parse(self._marker.read_text().strip())
         except OSError:
             return None
+
+    def _branch(self) -> str:
+        """The installed ref when it is not a release, else ""."""
+        try:
+            ref = self._marker.read_text().strip()
+        except OSError:
+            return ""
+        return "" if _parse(ref) else ref[:80]
+
+    def _build_id(self, branch: str) -> str:
+        """Names the installed build: its commit, when the images say, and a
+        few characters of their digests, which move even when it does not."""
+        try:
+            ref, commit, *digests = self._build.read_text().split()
+        except (OSError, ValueError):
+            return ""
+        if ref != branch:  # left from before scripts/dev.sh took this VM over
+            return ""
+        images = hashlib.sha256(" ".join(digests).encode()).hexdigest()
+        return images[:7] if commit == "-" else f"{commit[:7]}-{images[:4]}"
 
     def _available(self) -> tuple[int, int, int] | None:
         data = self._json(self._dir / "available.json")

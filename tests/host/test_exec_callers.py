@@ -15,10 +15,13 @@ HOST = Path(__file__).resolve().parents[2] / "host"
 # by shelling into the guest, which is what Phase 1 moved into the API. A new
 # entry here is a design decision, not a formality. The one since: Codex's
 # install and sign-in in a VM with no ssh host, which a kitchen gets over ssh.
+# `_read` is provisioning too: which runtime is in, and who picked it, decides
+# what bootstrap installs, on a VM whose API may not even answer.
 ALLOWED_CALLERS = {
     ("core/bootstrap.py", "_run"),
     ("core/bootstrap.py", "_installed"),
     ("core/runtime_update.py", "declare_supported"),
+    ("core/runtime_update.py", "_read"),
     ("client.py", "read_token"),
     ("core/status.py", "probe"),
     ("core/connect/flow.py", "_codex_host"),

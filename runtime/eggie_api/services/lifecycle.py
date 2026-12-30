@@ -5,6 +5,7 @@ import time
 from typing import Callable, Iterator
 
 from ..config import ApiConfig
+from ..constants import NO_DNS_DOMAIN
 from ..domain.project import FAILED_TO_START, STARTED_OK
 from ..errors import Conflict, EggieError
 from ..infra import docker, secret_files
@@ -97,7 +98,8 @@ class LifecycleService:
                 status, detail = docker.compose_up(
                     self._runner, project, directory, domain, on_phase=write.phase,
                     services=services, secrets=values, declared=declared_by,
-                    secret_files_dir=folder, file_names=list(files))
+                    secret_files_dir=folder, file_names=list(files),
+                    also_on=None if self._config.site_host else NO_DNS_DOMAIN)
                 diagnosis = None
                 if status in RUNNING:
                     # A crash-looping stack still got these values.

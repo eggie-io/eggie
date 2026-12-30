@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from . import constants
 from .provider import VmUnresponsive
+from .runtime_update import branch_by_app
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,8 @@ class Readiness:
     vm_reachable: bool = False
     runtime_version: str | None = None
     api_version: int | None = None
+    # The branch an app, not a person, put the VM on.
+    runtime_by_app: str = ""
     problem: str = ""
     # `problem` came from the platform under the VM, not from anything in it.
     unresponsive: bool = False
@@ -85,6 +88,7 @@ def probe(provider, *, client_factory=None) -> Readiness:
     try:
         marker = provider.exec(["cat", constants.RUNTIME_MARKER])
         runtime = marker.stdout.strip() if marker.ok else ""
+        by_app = branch_by_app(provider, runtime)
     except Exception as e:
         return Readiness(vm_exists=True, vm_reachable=True, problem=f"{e}",
                          unresponsive=isinstance(e, VmUnresponsive))
@@ -97,10 +101,14 @@ def probe(provider, *, client_factory=None) -> Readiness:
     # `.get` on a `None` or a list raises too, and belongs here rather than
     # crashing the caller.
     try:
-        api = client_factory(provider).health().get("api", 1)
+        client = client_factory(provider)
+        api = client.health().get("api", 1)
+        # /health takes no token: another account's Eggie on this port passes it.
+        if api in constants.SUPPORTED_API:
+            client.version()
     except Exception as e:
         return Readiness(vm_exists=True, vm_reachable=True,
                           runtime_version=runtime, problem=f"{e}",
                           unresponsive=isinstance(e, VmUnresponsive))
     return Readiness(vm_exists=True, vm_reachable=True,
-                      runtime_version=runtime, api_version=api)
+                      runtime_version=runtime, api_version=api, runtime_by_app=by_app)

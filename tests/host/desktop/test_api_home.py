@@ -145,6 +145,43 @@ def test_a_retry_that_runs_clean_does_not_show_the_earlier_attempts_error(tmp_pa
     assert _local(api.home())[2] == ""
 
 
+def test_a_candidate_whose_move_fails_opens_home_with_the_vm_running(tmp_path, monkeypatch):
+    from host.core import constants
+    from host.core.provider import Completed
+
+    class Offline:
+        """The VM answers; nothing can be downloaded into it."""
+
+        def exec(self, argv, *, root=False):
+            if argv[0] == "cat":
+                return Completed(0, "runtime-v0.1.0\n", "")
+            return Completed(75 if "get.sh" in argv[-1] else 0, "", "no network")
+
+    monkeypatch.setattr(constants, "APP_RUNTIME_REF", "dev")
+    monkeypatch.delenv("EGGIE_RUNTIME_REF", raising=False)
+    connected = []
+    monkeypatch.setattr("host.core.install.connect_with_updates", connected.append)
+    pushed = []
+    api = DesktopApi(Offline(), InstallState(tmp_path / "s.json"), push=pushed.append,
+                     probe_fn=lambda p: READY)
+    assert api.home()["action"] == "start_runtime_update"
+    api.start_runtime_update()
+    api.jobs.join(timeout=5)
+    assert len(connected) == 1, "the VM is still checked after a failed move"
+    assert pushed[-1]["type"] == "done"
+    again = api.home()
+    assert (again["screen"], again["action"]) == ("home", "")
+    assert _local(again)[0] == "running"
+
+
+def test_a_public_app_takes_back_only_a_vm_a_candidate_moved(tmp_path):
+    on_dev = Readiness(vm_exists=True, vm_reachable=True, runtime_version="dev", api_version=1)
+    by_app = Readiness(vm_exists=True, vm_reachable=True, runtime_version="dev", api_version=1,
+                       runtime_by_app="dev")
+    assert _api(tmp_path, on_dev).home()["action"] == ""
+    assert _api(tmp_path, by_app).home()["action"] == "start_runtime_update"
+
+
 def test_an_update_refused_by_a_busy_registry_is_still_owed(tmp_path):
     import threading
 
@@ -180,7 +217,7 @@ def test_open_cloud_console_uses_the_switcher_page(tmp_path, monkeypatch):
     # Not owned on purpose: the switcher page opens an org kitchen too.
     monkeypatch.delenv("EGGIE_WEB_APP_URL", raising=False)
     opened = []
-    monkeypatch.setattr("host.desktop.api.webbrowser.open", opened.append)
+    monkeypatch.setattr("host.desktop.api.base.webbrowser.open", opened.append)
     api = DesktopApi(FakeProvider(), InstallState(tmp_path / "s.json"), push=lambda e: None,
                      probe_fn=lambda p: READY,
                      cloud=(SignedIn(), Kitchens([{"id": "k1", "is_owner": False,

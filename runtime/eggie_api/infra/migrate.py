@@ -175,6 +175,11 @@ def _v10_domains(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS domain_deletes (hostname TEXT PRIMARY KEY)")
 
 
+def _v11_settings(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS settings "
+                 "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+
 # Append only. Editing an entry that has already shipped changes nothing on a
 # database that ran it -- add the next one instead.
 MIGRATIONS = [
@@ -188,6 +193,7 @@ MIGRATIONS = [
     _v8_push,
     _v9_secret_kind,
     _v10_domains,
+    _v11_settings,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 

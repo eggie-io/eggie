@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 
+from host.client import ApiError
 from host.core.install import InstallState, Step
 from host.core.status import Readiness
 from host.desktop.api import DesktopApi
@@ -199,3 +200,46 @@ def test_settings_offer_uninstall_only_when_a_vm_exists(tmp_path):
     assert _api(tmp_path, Machine(False)).get_settings()["vm_exists"] is False
     # A provider that cannot tell has nothing an uninstall could safely act on.
     assert _api(tmp_path, Machine(RuntimeError("wsl.exe hung"))).get_settings()["vm_exists"] is False
+
+
+class FakeVm:
+    """The VM's /local-address route."""
+
+    def __init__(self, error=None):
+        self.mode, self._error = "auto", error
+
+    def local_address(self):
+        if self._error:
+            raise self._error
+        return {"mode": self.mode, "in_use": "dns"}
+
+    def set_local_address(self, mode):
+        if self._error:
+            raise self._error
+        self.mode = mode
+        return self.local_address()
+
+
+def test_the_address_setting_is_read_from_and_written_to_the_vm(tmp_path):
+    vm = FakeVm()
+    api = _api(tmp_path, client_factory=lambda p: vm)
+    assert api.local_address() == {"available": True, "always": False, "error": ""}
+    assert api.set_local_address(True) == {"available": True, "always": True, "error": ""}
+    assert vm.mode == "always"
+    api.set_local_address(False)
+    assert vm.mode == "auto"
+
+
+def test_the_address_setting_never_starts_a_stopped_vm(tmp_path):
+    # Reading the token runs a command in the VM, which boots it on Windows.
+    def dialled(provider):
+        raise AssertionError("the VM was dialled")
+
+    api = _api(tmp_path, FakeProvider(running=False), client_factory=dialled)
+    for answer in (api.local_address(), api.set_local_address(True)):
+        assert answer["available"] is False and "Start Eggie" in answer["error"]
+
+
+def test_a_vm_without_the_address_setting_leaves_it_disabled(tmp_path):
+    api = _api(tmp_path, client_factory=lambda p: FakeVm(ApiError("api_too_old", "Update it", 404)))
+    assert api.local_address() == {"available": False, "always": False, "error": "Update it"}

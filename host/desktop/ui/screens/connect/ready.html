@@ -1,0 +1,28 @@
+<!-- 3c: the agent's own steps from its guide, with the picture of the one picked. -->
+<template data-screen="connect:ready">
+  <div class="shell">
+    <header class="shell-head">
+      <button class="btn-icon" data-action="go-home" aria-label="Back to kitchens" title="Back to kitchens"><span class="ic ic-chevron-left" aria-hidden="true"></span></button>
+      <span class="brand-mark" aria-hidden="true"></span><span data-field="kitchen"></span></header>
+    <section class="shell-body ready">
+      <div class="ready-side">
+        <div class="ready-head">
+          <span class="badge badge-running"><span class="ic ic-check-circle" aria-hidden="true"></span>Connected</span>
+          <h1 class="kitchen-title"><span data-field="agent"></span> is ready</h1>
+          <p class="lede"><span data-field="count"></span> in <span data-field="agent"></span> and you can start prompting.</p>
+        </div>
+        <ol class="ready-steps" data-ready-steps></ol>
+        <div class="row">
+          <button class="btn-primary btn-lg" data-action="open-agent" data-when="has_app"><span>Open <span data-field="agent"></span></span><span class="ic ic-external" aria-hidden="true"></span></button>
+          <button class="btn-primary btn-lg" data-action="get-agent" data-when="missing"><span>Get <span data-field="agent"></span></span><span class="ic ic-external" aria-hidden="true"></span></button>
+          <button class="btn-ghost btn-lg" data-action="connect-done">Done</button>
+        </div>
+      </div>
+      <div class="ready-media" data-ready-media></div>
+    </section>
+    <dialog class="viewer" data-viewer>
+      <div class="viewer-stage" data-viewer-stage></div>
+      <button class="viewer-close" data-action="close-viewer" aria-label="Close" title="Close"><span class="ic ic-x" aria-hidden="true"></span></button>
+    </dialog>
+  </div>
+</template>

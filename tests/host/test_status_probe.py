@@ -3,14 +3,18 @@
 The window calls this before it draws anything, so a provider that throws, a
 VM that is gone and an API that is silent all have to come back as facts.
 """
+from host.client import ApiError
+from host.core import constants
 from host.core.provider import Completed
 from host.core.status import Readiness, probe
 
 
 class FakeProvider:
-    def __init__(self, *, exists=True, reachable=True, runtime="0.1.0", running=True):
-        self._exists, self._reachable, self._runtime = exists, reachable, runtime
+    def __init__(self, *, exists=True, reachable=True, runtime="0.1.0", running=True,
+                 by_app=""):
+        self._exists, self._reachable = exists, reachable
         self._running = running
+        self._files = {constants.RUNTIME_MARKER: runtime, constants.RUNTIME_BY_APP: by_app}
         self.calls = []
 
     def exists(self):
@@ -24,7 +28,8 @@ class FakeProvider:
         if not self._reachable:
             return Completed(1, "", "the VM is not running")
         if argv[0] == "cat":
-            return (Completed(0, self._runtime, "") if self._runtime
+            text = self._files[argv[1]]
+            return (Completed(0, text, "") if text
                     else Completed(1, "", "No such file or directory"))
         return Completed(0, "", "")
 
@@ -49,12 +54,17 @@ class RaisingExecProvider:
         return Completed(0, "", "")
 
 
-def _client(health=None, error=None):
+def _client(health=None, error=None, refusal=None):
     class Client:
         def health(self):
             if error:
                 raise error
             return health or {"api": 1}
+
+        def version(self):
+            if refusal:
+                raise refusal
+            return "0.1.0"
     return lambda provider: Client()
 
 
@@ -110,6 +120,23 @@ def test_a_silent_api_is_not_ready_and_the_reason_is_kept():
     assert result.api_version is None
     assert "refused" in result.problem
     assert not result.ready
+
+
+def test_a_service_refusing_this_computer_is_not_ready_though_its_health_is_fine():
+    # /health takes no token, so another account's Eggie on the same port passes it.
+    result = probe(FakeProvider(), client_factory=_client(
+        refusal=ApiError("unauthorized", "not this computer", 401)))
+    assert result.vm_reachable and result.runtime_version == "0.1.0"
+    assert result.problem == "not this computer"
+    assert not result.ready
+
+
+def test_a_service_speaking_an_unsupported_api_is_not_asked_for_more():
+    # Its answer to anything else must not hide that the runtime needs an update.
+    unsupported = max(constants.SUPPORTED_API) + 1
+    result = probe(FakeProvider(), client_factory=_client(
+        health={"api": unsupported}, refusal=ApiError("unauthorized", "no", 401)))
+    assert (result.api_version, result.problem) == (unsupported, "")
 
 
 def test_probe_never_raises_when_exists_itself_throws():
@@ -203,3 +230,13 @@ def test_an_ordinary_failure_is_not_unresponsive():
     result = probe(FakeProvider(), client_factory=_client_factory_raising(
         RuntimeError("connection refused")))
     assert result.unresponsive is False
+
+
+def test_only_a_vm_off_the_releases_is_asked_who_put_it_there():
+    asked = ["cat", constants.RUNTIME_BY_APP]
+    released = FakeProvider(runtime="runtime-v0.4.0")
+    assert probe(released, client_factory=_client()).runtime_by_app == ""
+    assert asked not in released.calls, "a public user pays nothing for it"
+
+    on_dev = FakeProvider(runtime="dev", by_app="dev")
+    assert probe(on_dev, client_factory=_client()).runtime_by_app == "dev"

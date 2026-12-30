@@ -178,12 +178,21 @@ and a host release. Prefer additive changes.
   the root runner's `status.json` (`runtime/install/lib/agents.py`), one poll behind. Setup is only
   requested when the agent isn't connected and its setup isn't `installing`/`ready`, so Retry after
   `failed` is the same call. Manifests are read from `/opt/eggie/runtime/agents`.
+- **Local address** (`services/local_address.py`, table `settings`, v11) — local VM only (`None` on a site).
+  Every project is routed on its own host and on `<name>.localhost` (a second service on
+  `<service>.<name>.localhost`, not `--`: browsers count each `x.localhost` as its own site); `loader.shown_domain` picks which one
+  `urls`, `web` and a public address's `local_url` show. A thread looks a name up every 30 s (started in
+  `__main__`, so tests never reach DNS) and requests read its last answer. `GET|PUT /local-address`:
+  `mode` `auto`/`always` (the desktop app's setting) and `in_use`. The project row's `domain`, the health
+  probe and the hostname sent to the service never change.
 - **Desktop events** (`domain/desktop_events.py`, `services/desktop_events.py`) — `POST /desktop-events` relays the console's `signup_screen_shown` / `signup_started` to the service's `/v1/desktop-events` on a daemon thread and answers 202 `{}`. Any other event, key or pattern is a 400; failures are only logged.
 - **Runtime update** (`services/runtime_update.py`) — `GET|POST /api/runtime/update` (console only). Holds
   no state: `available.json` (written by `install/lib/update-check.sh`) and `status.json` (by
   `update-now.sh`) are read on every call, since the update recreates this container. POST bumps
   `update/request`; a bump nobody picked up in 2 minutes, or a `running` status older than 30, reads
   as `failed`. `available` is shown only when it is a newer `runtime-vX.Y.Z` than `runtime.version`.
+  On a branch install it is the branch's own name, dropped once `runtime.build` is newer than the check;
+  `installed` is `<branch> (<commit>)` from `runtime.build`, which a rolled back update leaves alone.
 - **Recipes** (`services/recipes.py`, `infra/recipe_zip.py`) — `GET /recipes` (published recipes
   with a `summary`) and `POST /recipes/{slug}/get` for `eggie recipe list|get`. `get` downloads the
   bundle from the Eggie service inside the request (no job), checks size and sha256, unpacks into
@@ -229,8 +238,10 @@ and a host release. Prefer additive changes.
   stores Docker's last lines as `failed_to_start`; only a good start clears it, `recheck` skips it.
   `origin` is `new`/`github`/`folder`; `POST /projects` accepts only `new` and `folder`, clone sets `github`.
 - Anything the API creates inside a project must be group-writable: login users are never the
-  API's uid. `install.sh`'s default ACL on `/opt/eggie/projects` handles that under the API's
-  umask 022; `clone_argv`'s `umask 002` predates it and is harmless. The reverse direction:
+  API's uid. The API runs under umask 002 (`__main__.UMASK`) for that, and never relies on
+  `install.sh`'s default ACL on `/opt/eggie/projects` alone: a VM can lose it, and then every
+  project made in the console came out 2755. An explicit `chmod` to 755/644 would undo both.
+  The reverse direction:
   files a login user copies in (`cp`, `rsync`) keep 644/755 whatever the ACL, so Start and Put
   on GitHub call `docker.ensure_writable` on the paths they write, which repairs only those, as
   root (`infra/permissions.py`). Never widen it to the whole tree: it would open data folders.

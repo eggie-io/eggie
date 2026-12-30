@@ -14,6 +14,7 @@ export const SCENARIOS = [
   "handoff-spent",
   "old-api",
   "down",
+  "starting",
   "lost-mid-use",
   "wrong-host",
   "uploads",
@@ -67,6 +68,7 @@ export const SCENARIOS = [
   "domains-active",
   "domains-problem",
   "domains-unavailable",
+  "no-dns",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -76,7 +78,8 @@ export function scenarioFrom(search: string): Scenario {
 }
 
 const DOMAIN = "local.eggie.space";
-const address = (id: string, sub?: string) => `http://${sub ? `${sub}.` : ""}${id}.${DOMAIN}:39080`;
+let shownDomain = DOMAIN;
+const address = (id: string, sub?: string) => `http://${sub ? `${sub}.` : ""}${id}.${shownDomain}:39080`;
 const nowSec = () => Date.now() / 1000;
 
 const LOOPBACK = { code: "bound_to_loopback", message: "the web service listens on 127.0.0.1 inside its container" };
@@ -156,6 +159,7 @@ export function handlersFor(scenario: Scenario) {
     : scenario === "github-reconnect" ? { state: "needs_reconnect", login: "ada" }
     : { state: "disconnected", error: null };
   let ghSettleAt = 0;
+  shownDomain = scenario === "no-dns" ? "localhost" : DOMAIN;
   const projects = new Map<string, Project>();
   const linkedRepos = new Map<string, string>([["ada/recipe-box", "recipe-box"]]);
   const discovered: Discovered[] = [];
@@ -720,6 +724,7 @@ export function handlersFor(scenario: Scenario) {
       return HttpResponse.json({ job_id: startJob(target, action).job_id }, { status: 202 });
     });
 
+  const upAt = Date.now() + 5000;
   const offered = scenario === "update-available" || scenario === "update-failed" || scenario === "updating";
   let runtimeUpdate = {
     installed: "0.2.0",
@@ -742,6 +747,8 @@ export function handlersFor(scenario: Scenario) {
     }),
     http.get("/api/health", () => {
       if (scenario === "down") return HttpResponse.error();
+      // What nginx answers for /api while Traefik has no route to the API.
+      if (scenario === "starting" && Date.now() < upAt) return HttpResponse.html("<!doctype html>");
       if (scenario === "wrong-host") return refuse("forbidden_host", "this address isn't allowed", 403);
       return HttpResponse.json({
         status: "ok",
@@ -1157,6 +1164,12 @@ export function handlersFor(scenario: Scenario) {
       if (denied) return denied;
       if (onSite) return HttpResponse.json({ vm: "site", ssh: { host: "foo.eggie.io", port: 22, user: "ada", key_file: null } });
       return HttpResponse.json({ vm: "lima", ssh: { host: "127.0.0.1", port: 39022, user: "ada", key_file: "~/.lima/_config/user" } });
+    }),
+    http.get("/api/local-address", () => {
+      const denied = guard();
+      if (denied) return denied;
+      if (onSite) return refuse("not_found", "Not Found", 404);
+      return HttpResponse.json({ mode: "auto", in_use: scenario === "no-dns" ? "localhost" : "dns" });
     }),
     http.get("/api/disk", () => {
       const denied = guard();

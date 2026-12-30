@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { createQueryClient } from "./api/queryClient";
-import { boot, type BootResult } from "./boot/boot";
+import { createBoot, type BootResult } from "./boot/boot";
 import { AgentGuide } from "./screens/agents/AgentGuide";
 import { AgentPicker } from "./screens/agents/AgentPicker";
 import { Kit } from "./screens/Kit";
@@ -18,6 +18,7 @@ import { ProjectLayout } from "./screens/project/ProjectLayout";
 import { ProjectPage } from "./screens/project/ProjectPage";
 import { SignIn } from "./screens/account/SignIn";
 import { SignedOut } from "./screens/SignedOut";
+import { Starting } from "./screens/Starting";
 import { WrongHost } from "./screens/WrongHost";
 import { DesktopHome } from "./desktop/DesktopContext";
 import { AccountMenu } from "./shell/AccountMenu";
@@ -50,18 +51,16 @@ function Screens({ handoff }: { handoff: string | null }) {
     isLocalHost(window.location.hostname) ? null : undefined,
   );
   const [webApp, setWebApp] = useState<string | null | undefined>(undefined);
-  const pendingHandoff = useRef(handoff);
+  const [boot] = useState(() => createBoot({ fetch: (input, init) => fetch(input, init), handoff }));
   const running = useRef(false);
 
   const run = useCallback(async () => {
+    // The handoff code is single-use, and StrictMode runs this effect twice in
+    // development.
     if (running.current) return;
     running.current = true;
-    // Emptied before the first await: the code is single-use, and StrictMode
-    // runs this effect twice in development.
-    const code = pendingHandoff.current;
-    pendingHandoff.current = null;
     try {
-      const next = await boot({ fetch: (input, init) => fetch(input, init), handoff: code });
+      const next = await boot();
       // Once, before BrowserRouter mounts: a render-time replace would undo later navigation.
       if (next.kind === "signedIn" && next.landing !== null) {
         window.history.replaceState(null, "", next.landing);
@@ -72,7 +71,7 @@ function Screens({ handoff }: { handoff: string | null }) {
     } finally {
       running.current = false;
     }
-  }, []);
+  }, [boot]);
 
   useEffect(() => {
     void run();
@@ -115,6 +114,8 @@ function Screens({ handoff }: { handoff: string | null }) {
         return <SignedOut reason={result.reason} onRetry={run} />;
       case "needsUpdate":
         return <NeedsUpdate apiVersion={result.apiVersion} onRetry={run} />;
+      case "starting":
+        return <Starting onRetry={run} />;
       case "notAnswering":
         return <NotAnswering onRetry={run} />;
       case "wrongHost":

@@ -5,6 +5,8 @@ GUEST_PROJECTS = f"{GUEST_ROOT}/projects"
 EDGE_NETWORK = "edge"
 COMPOSE_FILE = "docker-compose.yml"
 DEFAULT_DOMAIN = "local.eggie.space"
+# Browsers open any name under it on this computer without asking DNS.
+NO_DNS_DOMAIN = "localhost"
 # Reserved for the setup smoke test. Deriving it from the template directory
 # name would let `verify` compose-down a user project that happened to share it.
 VERIFY_PROJECT_ID = "eggie-selftest"

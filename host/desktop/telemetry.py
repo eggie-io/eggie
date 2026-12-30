@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from host.core import constants
+from host.core import local_name
 from host.core.events import EventSender, error_code, error_place, events_base, sanitize
 
 from .settings import FIRST_LAUNCH_SENT, Settings
@@ -49,7 +50,7 @@ def make_sender(desktop, *, frozen: bool, env: Mapping[str, str]) -> EventSender
     if base is None:
         return EventSender(None, {})
     try:
-        context = {"app_version": constants.APP_VERSION, **desktop.system_info()}
+        context = {"app_version": constants.APP_FULL_VERSION, **desktop.system_info()}
     except Exception:
         # The service refuses a body without its context; send nothing instead.
         log.warning("could not read the system for events", exc_info=True)
@@ -96,6 +97,16 @@ def app_error(sender: EventSender, code: str, exc: BaseException | None, *,
         if where:
             properties["where"] = where
     sender.send("app_error", properties)
+
+
+def report_local_name(sender: EventSender) -> None:
+    """After a good setup: count a computer that cannot find project names."""
+    if not sender.enabled:
+        return
+    found = local_name.problem(constants.DEFAULT_DOMAIN)
+    if found:
+        sender.send("app_error", {"error_code": "local_name_unresolved",
+                                  "message": sanitize(found, **who())})
 
 
 def _lost_reply(exc: BaseException | None) -> str | None:

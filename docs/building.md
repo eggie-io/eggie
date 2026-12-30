@@ -64,7 +64,7 @@ one version: the runtime tag's. Releases build them in CI (`docs/releasing.md`);
 ```bash
 packaging/images/build.sh                              # native arch, loaded into local docker
 packaging/images/build.sh --only web                   # one image
-packaging/images/build.sh --push --tag dev --only web  # throwaway tag to try in a VM
+packaging/images/build.sh --push --tag try-x --only web  # throwaway tag to try in a VM (not `dev`: that is the dev channel)
 ```
 
 Pushing needs `docker buildx` and `docker login ghcr.io`, and either `--version X.Y.Z` (what the

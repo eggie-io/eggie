@@ -71,6 +71,7 @@ With no Windows folders on `PATH`, nothing in the VM can open a Windows browser.
 | Path | What |
 |---|---|
 | `/opt/eggie/runtime.version` | Installed runtime tag. If this file is missing, the runtime isn't installed |
+| `/opt/eggie/runtime.by-app` | Only on a test VM: the branch a release candidate of the app moved it to |
 | `/opt/eggie/runtime/` | The unpacked `runtime/` tree of that tag |
 | `/opt/eggie/stack.yml` | Traefik + API + web compose stack |
 | `/opt/eggie/api.token` | Shared secret between the host and the API |
@@ -90,6 +91,11 @@ bash /opt/eggie/runtime/install/install.sh "$(cat /opt/eggie/runtime.version)" -
 
 Ports: the API listens on `39099`, and all project and console traffic enters through Traefik on
 `39080`. Project URLs look like `http://<name>.local.eggie.space:39080`.
+
+Every project also answers at `http://<name>.localhost:39080`, which needs no DNS. Eggie shows that
+address instead when the usual name does not resolve (some routers, VPNs and DNS filters refuse names
+that point to this computer, and offline none resolve), and goes back by itself. The desktop app's
+Settings can make it permanent. Safari opens `.localhost` names from macOS 26.
 
 ## Connect Claude Code and Codex
 

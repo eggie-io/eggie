@@ -19,8 +19,9 @@ from ..core.provider import (Access, AccessField, Completed, Diagnosis, Provider
                              VmUnresponsive)
 from . import codex_app, codex_trust, registry
 from .desktop_win import gui_exe
-from .wsl_encoding import decode_wsl
-from .wsl_checks import diagnose_wsl2, preflight_checks
+from .wsl_encoding import decode_passthrough, decode_wsl
+from .wsl_checks import (VM_PLATFORM_QUERY, diagnose_wsl2, parse_vm_platform,
+                         preflight_checks)
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ ELEVATION_DECLINED = 1223
 # Every try runs in one elevated PowerShell, so the user sees one UAC prompt;
 # it appends each try's exit code to this file, which is all we can see of it.
 WSL_UPDATE_STATUS = "wsl-update.txt"
-_UPDATE_POLL = 0.5
+_ELEVATED_POLL = 0.5
 RETRYING = "Updating Windows' Linux support, trying again…"
 # The last try fetches the package from GitHub instead of the Store. Without
 # the Write-Host lines the window sits blank during a wait and gets closed.
@@ -56,6 +57,15 @@ foreach ($t in $tries) {{
 }}
 exit $c
 """
+
+# Written once Windows accepted the features, removed once they are seen on.
+FEATURES_MARKER = "windows-features-on"
+ENABLING = "Can take several minutes. Keep the window that opened."
+STILL_ENABLING = "Still working. On some computers it takes half an hour."
+UPDATING = "Updating Windows' Linux support…"
+_LONG_WAIT = 180.0
+_DISM_ERROR = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d), Error\s+DISM\s+"
+                         r"(.*0x[0-9a-fA-F]{8}.*)")
 
 # Both ends of a portproxy rule; see the forwarding section below.
 LOOPBACK = "127.0.0.1"
@@ -101,9 +111,9 @@ def _default_facts() -> dict:
 
     version = subprocess.run(["wsl.exe", "--version"], capture_output=True,
                              creationflags=_NO_WINDOW)
-    # `wsl --status`'s exit code alone tells us the OS features are on,
-    # without an elevated Get-WindowsOptionalFeature/DISM call: preflight
-    # must stay unelevated so apply_remedy's UAC prompt is the only one.
+    # Fails when WSL itself is missing, but exits 0 with only the Virtual
+    # Machine Platform off, so that is asked separately. Both unelevated:
+    # apply_remedy's UAC prompt must be the only one.
     status = subprocess.run(["wsl.exe", "--status"], capture_output=True,
                             creationflags=_NO_WINDOW)
     return {
@@ -119,7 +129,15 @@ def _default_facts() -> dict:
         "free_gb": shutil.disk_usage(
             Path(default_install_dir()).anchor or sys.prefix).free / 1024 ** 3,
         "wsl_features_enabled": status.returncode == 0,
+        "vm_platform_on": parse_vm_platform(wmi(VM_PLATFORM_QUERY)),
     }
+
+
+def _default_boot_time() -> float:
+    import ctypes
+    ticks = ctypes.windll.kernel32.GetTickCount64
+    ticks.restype = ctypes.c_uint64
+    return time.time() - ticks() / 1000
 
 
 def _default_elevator(exe: str, args: list[str]) -> int:
@@ -211,6 +229,24 @@ def _read_codes(status: Path) -> list[int]:
     return [int(line) for line in text.split() if line.lstrip("-").isdigit()]
 
 
+def _dism_error(env, since: str) -> str:
+    """The last error Windows logged from `since` on, or "". `wsl --install` runs
+    dism in a window of its own, so this log is the only place its reason stays."""
+    log_file = Path(env.get("SystemRoot", r"C:\Windows")) / "Logs" / "DISM" / "dism.log"
+    try:
+        text = log_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    found = [m.group(2) for m in _DISM_ERROR.finditer(text) if m.group(1) >= since]
+    if not found:
+        return ""
+    log.warning("dism: %s", found[-1])
+    # This goes into the anonymous event, and the sentence can name a network
+    # share or another person's folder: keep only the function and its code.
+    where = re.search(r"[\w:]+\(hr:0x[0-9a-fA-F]{8}\)\s*$", found[-1])
+    return (where or re.search(r"0x[0-9a-fA-F]{8}", found[-1])).group(0).strip()
+
+
 def _default_arch() -> str:
     import platform
     return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
@@ -241,6 +277,14 @@ def _agent_apps(env, agent_id: str) -> list[Path]:
     return found
 
 
+def _said(result: Completed) -> str:
+    # wsl.exe prints its warnings on stderr and the error itself on stdout, with
+    # its code last. The code also leads, because events cut a long text.
+    out = result.stdout.strip()
+    code = re.search(r"\bWsl(?:/\w+)+", out)
+    return "\n".join(filter(None, (code and code.group(0), result.stderr.strip(), out)))
+
+
 class RootfsMissing(FileNotFoundError):
     code = "rootfs_missing"
 
@@ -252,7 +296,7 @@ class Wsl2Provider:
                  registry_writer=registry.write_value, arch=None,
                  spawner=_default_spawner, opener=_default_opener,
                  sleep=time.sleep, clock=time.monotonic,
-                 env=os.environ):
+                 boot_time=_default_boot_time, env=os.environ):
         self.distro = distro
         self.install_dir = Path(install_dir) if install_dir else None
         self.rootfs = Path(rootfs) if rootfs else None
@@ -266,7 +310,9 @@ class Wsl2Provider:
         self._sleep = sleep
         self._clock = clock
         self._arch = arch or _default_arch()
+        self._boot_time = boot_time
         self._features_enabled = False
+        self._platform_on: bool | None = None
         self._update_attempts = 0
         self._env = env
 
@@ -279,8 +325,7 @@ class Wsl2Provider:
     def _answered(self, result: Completed) -> Completed:
         if result.ok:
             return result
-        # exec() decodes as UTF-8, but wsl.exe's own errors may be UTF-16LE.
-        detail = (result.stderr or result.stdout).replace("\x00", "").strip()
+        detail = _said(result)
         if _HUNG_CODE in detail:
             raise VmUnresponsive(
                 f"the virtual machine '{self.distro}' is not answering: {detail}")
@@ -295,7 +340,7 @@ class Wsl2Provider:
         failing for no visible reason."""
         if result.ok:
             return result
-        detail = (result.stderr or result.stdout).strip()
+        detail = _said(result)
         raise ProviderError(code, f"{what} (exit {result.returncode})"
                             + (f": {detail}" if detail else "."))
 
@@ -389,11 +434,10 @@ class Wsl2Provider:
         # which has no drive mounts to map it to: it warns, then falls back.
         base += ["--cd", "~", "--", *argv]
         p = self._run(base)
-        # command passthrough is UTF-8
         return self._answered(
             Completed(p.returncode,
-                      p.stdout.decode("utf-8", "replace").strip("\n"),
-                      p.stderr.decode("utf-8", "replace").strip("\n")))
+                      decode_passthrough(p.stdout).strip("\n"),
+                      decode_passthrough(p.stderr).strip("\n")))
 
     def recover(self, *, everything: bool = False) -> None:
         # --terminate touches only this distro; a hang in the utility VM that
@@ -487,7 +531,12 @@ class Wsl2Provider:
         return out
 
     def preflight(self) -> Diagnosis:
-        return preflight_checks(**self._facts())
+        facts = self._facts()
+        self._platform_on = facts.get("vm_platform_on")
+        diagnosis = preflight_checks(**facts)
+        if not any(c.remedy == "enable_wsl_features" for c in diagnosis.checks):
+            self._forget_features()
+        return diagnosis
 
     def access(self) -> Access:
         """No SSH, and no pretending otherwise. A WSL distro runs no sshd; the
@@ -512,19 +561,90 @@ class Wsl2Provider:
             return self._update_wsl(say)
         if remedy != "enable_wsl_features":
             raise ValueError(f"unknown remedy: {remedy}")
+        self._enable_features(say)
+
+    def _features_marker(self) -> Path | None:
+        return self.install_dir.parent / FEATURES_MARKER if self.install_dir else None
+
+    def _forget_features(self) -> None:
+        marker = self._features_marker()
+        if marker:
+            marker.unlink(missing_ok=True)
+
+    def _features_turned_on_at(self) -> float | None:
+        marker = self._features_marker()
+        try:
+            return marker.stat().st_mtime if marker else None
+        except OSError:
+            return None
+
+    def _enable_features(self, say) -> None:
+        # Hyper-V without the platform can run a VM made earlier: nothing to fix.
+        try:
+            if self.exists() and self.exec(["true"]).ok:
+                return
+        except VmUnresponsive:
+            pass
+        turned_on = self._features_turned_on_at()
+        if turned_on is not None:
+            if turned_on >= self._boot_time():
+                # Only the restart is missing; Windows needs no second approval.
+                self._features_enabled = True
+                return
+            if self._platform_on is not False:
+                return
+            # Forgotten, so that trying again turns them on again.
+            self._forget_features()
+            raise ProviderError("wsl_features_still_off",
+                "Windows restarted, but Virtual Machine Platform is still off.")
         args = ["--install", "--no-distribution"]
-        code = self._elevate(self.wsl, args)
+        started = time.strftime("%Y-%m-%d %H:%M:%S")
+        began, warned = self._clock(), False
+        say(ENABLING)
+
+        def tick():
+            nonlocal warned
+            if not warned and self._clock() - began >= _LONG_WAIT:
+                warned = True
+                say(STILL_ENABLING)
+
+        code = self._elevate_watched(self.wsl, args, tick)
         if code == ELEVATION_DECLINED:
             raise ProviderError("elevation_declined",
                 f"`wsl {' '.join(args)}` needs administrator approval "
                 "(the permission prompt was dismissed). Re-run setup and "
                 "choose Yes when Windows asks.")
         if code != 0:
+            reason = _dism_error(self._env, started)
             raise ProviderError("wsl_features_failed",
                 f"`wsl {' '.join(args)}` could not be completed (code {code}). "
-                "Windows Update may be busy, or company policy may block WSL. "
-                "Restart the computer and run setup again.")
+                + (f"Windows logged: {reason}" if reason else
+                   "Windows Update may be busy, or company policy may block WSL."))
         self._features_enabled = True
+        marker = self._features_marker()
+        if marker:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+
+    def _elevate_watched(self, exe: str, args: list[str], tick) -> int:
+        """Run elevated, calling `tick` every so often until it ends."""
+        result = {}
+
+        def elevate():
+            try:
+                result["code"] = self._elevate(exe, args)
+            except BaseException as e:
+                result["error"] = e
+
+        waiter = threading.Thread(target=elevate, daemon=True, name="eggie-elevated")
+        waiter.start()
+        while waiter.is_alive():
+            waiter.join(_ELEVATED_POLL)
+            if waiter.is_alive():
+                tick()
+        if "error" in result:
+            raise result["error"]
+        return result["code"]
 
     def _update_wsl(self, say) -> None:
         status = (self.install_dir.parent if self.install_dir
@@ -533,30 +653,23 @@ class Wsl2Provider:
         status.unlink(missing_ok=True)
         script = _UPDATE_SCRIPT.format(status=_ps_literal(str(status)))
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-        result = {}
-
-        def elevate():
-            try:
-                result["code"] = self._elevate("powershell.exe", [
-                    "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded])
-            except BaseException as e:
-                result["error"] = e
-
-        waiter = threading.Thread(target=elevate, daemon=True, name="eggie-wsl-update")
-        waiter.start()
         seen = 0
-        while waiter.is_alive():
-            waiter.join(_UPDATE_POLL)
-            codes = _read_codes(status)
+        say(UPDATING)
+
+        def tick():
             # Only while it still runs: a failed try then means another is coming.
-            if waiter.is_alive() and any(c != 0 for c in codes[seen:]):
+            nonlocal seen
+            codes = _read_codes(status)
+            if any(c != 0 for c in codes[seen:]):
                 say(RETRYING)
             seen = len(codes)
-        codes = _read_codes(status)
-        status.unlink(missing_ok=True)
-        if "error" in result:
-            raise result["error"]
-        code = result["code"]
+
+        try:
+            code = self._elevate_watched("powershell.exe", [
+                "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], tick)
+        finally:
+            codes = _read_codes(status)
+            status.unlink(missing_ok=True)
         self._update_attempts = len(codes)
         log.info("wsl --update: exit codes %s, PowerShell exit code %s", codes, code)
         if code == ELEVATION_DECLINED and not codes:

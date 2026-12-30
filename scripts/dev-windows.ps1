@@ -68,6 +68,14 @@ if ($Service) {
     }
 }
 
+# .NET Framework opens a redirected stdin as a StreamWriter in the console's
+# input encoding and writes that encoding's preamble at once. With Windows'
+# system-wide UTF-8 (code page 65001) that is a BOM in front of every script
+# and tarball sent to the VM. Same code page, no preamble.
+if ([Console]::InputEncoding.GetPreamble().Length) {
+    [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
+}
+
 # Runs argv in the VM as root with $Stdin (a stream) as its stdin. Not a
 # PowerShell pipe: Windows PowerShell re-encodes piped bytes as text, and
 # CRLF in a script, or one byte changed in a tarball, breaks it in the VM.
@@ -108,7 +116,7 @@ try {
 
     if ($Release) {
         Say "Installing the latest released runtime"
-        & $py -c 'from host.providers import get_provider; from host.core.install import update_runtime; update_runtime(get_provider())'
+        & $py -c 'from host.providers import get_provider; from host.core.bootstrap import bootstrap; bootstrap(get_provider(), update=True)'
         if ($LASTEXITCODE -ne 0) { Fail "the runtime update failed" }
         Say "Done. The VM runs:"
         Invoke-Vm @('cat', '/opt/eggie/runtime.version') | Out-Null
@@ -200,8 +208,10 @@ echo $TAG > /opt/eggie/runtime.version
     # --- window --------------------------------------------------------------
     if (-not $NoWindow) {
         Say "Opening the desktop window from this checkout (close it, or Ctrl-C, to stop)"
-        if ($Service -and $Service -ne 'prod' -and -not $env:EGGIE_EVENTS_URL) {
-            $env:EGGIE_EVENTS_URL = "$Service/api"
+        if ($Service -and $Service -ne 'prod') {
+            if (-not $env:EGGIE_WEB_APP_URL) { $env:EGGIE_WEB_APP_URL = $Service }
+            if (-not $env:EGGIE_SERVICE_API_URL) { $env:EGGIE_SERVICE_API_URL = "$Service/api" }
+            if (-not $env:EGGIE_EVENTS_URL) { $env:EGGIE_EVENTS_URL = "$Service/api" }
         }
         & $py -m host.desktop
         exit $LASTEXITCODE

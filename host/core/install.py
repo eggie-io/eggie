@@ -84,10 +84,9 @@ class Progress:
 class Step:
     name: str
     run: Callable[..., str | None]
-    # Run on every invocation, never recorded as done. Two kinds of step need
-    # this: the ones that prove or report the outcome, and the ones whose
-    # product lives in the VM -- which can be destroyed without setup ever
-    # hearing about it, leaving the state file claiming a distro that is gone.
+    # Run on every invocation, never recorded as done. For the steps that prove
+    # or report the outcome, and those whose product can go away without setup
+    # hearing about it: the VM, or a Windows feature.
     always_run: bool = False
     # Plain-language next move for the user when this step fails.
     action: str = ""
@@ -399,9 +398,12 @@ def connect_step(provider, *, client=None, reconnect=None, update=None,
             if again.api_code not in _TOKEN_CODES:
                 raise
             raise ApiNotAccepted(
-                "The Eggie service inside the virtual machine did not accept "
-                "this computer, and setting the virtual machine up again did "
-                f"not change that.\n{again.message}") from again
+                "The Eggie service that answered did not accept this computer, "
+                "and setting the virtual machine up again did not change "
+                "that. If Eggie is also running in another account on this "
+                "computer, sign out of that account or restart the computer. "
+                "If not, send us the report.\n"
+                f"HTTP {again.status} {again.api_code}") from again
         return ("The Eggie service in the virtual machine was not accepting "
                 "this computer, and has been reconnected.")
     if updated:
@@ -418,8 +420,11 @@ class VerificationFailed(RuntimeError):
 
 
 def _default_http_get(url: str) -> int:
-    from urllib.request import urlopen
-    with urlopen(url, timeout=30) as response:
+    from urllib.request import ProxyHandler, build_opener
+
+    from .local_name import loopback_request
+    # No system proxy: it could not reach a project on this computer.
+    with build_opener(ProxyHandler({})).open(loopback_request(url), timeout=30) as response:
         return response.status
 
 
@@ -533,8 +538,9 @@ def finish_step(location, terminal: str) -> str:
 
 _ACTIONS = {
     "preflight": "This computer could not be checked. Restart it and run setup again.",
-    "remediate": "Windows features could not be turned on. Restart the computer "
-                 "and run setup again.",
+    "remediate": "Windows couldn't turn on what Eggie needs. Install any waiting "
+                 "Windows updates, restart the computer and try again. If it fails "
+                 "the same way, send us the report.",
     "reboot_gate": "Restart the computer and run setup again.",
     "fetch_image": "The Linux image could not be downloaded — the internet "
                    "connection was unavailable. Run setup again and the download "
@@ -547,9 +553,9 @@ _ACTIONS = {
                        "connection resumes on the next run; a checksum "
                        "mismatch starts the download over; an unsupported "
                        "processor cannot run Lima at all. Run setup again.",
-    "create_vm": "The virtual machine could not be created or started. Restart "
-                 "the computer, make sure there is at least 10 GB free, and "
-                 "run setup again.",
+    "create_vm": "The virtual machine could not be created or started. Make sure "
+                 "there is at least 10 GB free and try again. If it fails the same "
+                 "way, send us the report.",
     # Neither sentence below may say where the detail is: the headless CLI
     # prints this action after the detail, the wizard shows this action AS
     # the detail label with the raw error in the log box beneath it -- "above"
@@ -572,6 +578,19 @@ _CODE_ACTIONS = {
     "wsl_update_failed": "Windows couldn't update its Linux support just now. This "
                          "usually fixes itself: wait a minute and try again. If it "
                          "keeps failing, restart your computer and try once more.",
+    "wsl_features_still_off": "Virtual Machine Platform is still off. Open \"Turn Windows "
+                              "features on or off\" from the Start menu, tick it and "
+                              "restart. If that doesn't help, send us the report.",
+    "bootstrap_no_network": "Eggie's virtual machine couldn't reach the sites it installs "
+                            "from. A VPN, an antivirus or a company network often blocks "
+                            "them: pause it and try again. The log says what was blocked. "
+                            "If it keeps failing, send us the report.",
+    # A repair gives the VM's own API the right token, so a second refusal
+    # comes from another account's Eggie holding the port.
+    "api_not_accepted": "Eggie is probably already running in another account on this "
+                        "computer, and only one account can use it at a time. Sign out of "
+                        "that account, or restart the computer, then try again. If no other "
+                        "account uses Eggie, send us the report.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
                           "again and choose Yes when Windows asks.",
 }
@@ -580,6 +599,7 @@ _CODE_ACTIONS = {
 def default_steps(provider, *, cache_dir, template_dir: Path, domain,
                   exe_path: str, reopen_after_dead_end: bool = True) -> list[Step]:
     from .download import fetch
+    from .runtime_update import follow_app
 
     # None when the VM platform fetches its own guest image -- Lima names it in
     # eggie.yaml and limactl caches it. There is then no rootfs for the host to
@@ -631,15 +651,16 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
     # wait for, and a step list that showed both would be describing Windows.
     if provider.remediable:
         steps += [
-            step("remediate", lambda say: remediate_step(provider, say), says=True),
-            step("reboot_gate", gate),
+            step("remediate", lambda say: remediate_step(provider, say), says=True,
+                 always_run=True),
+            step("reboot_gate", gate, always_run=True),
         ]
-    # Only the steps above may be remembered across runs: they are facts about
-    # this computer. Everything below is a fact about the VM, and each
-    # re-derives it cheaply -- fetch() returns on a matching digest, create() on
-    # an existing distro, bootstrap() on a matching guest marker -- so re-running
-    # them costs seconds and skipping them costs a WSL_E_DISTRO_NOT_FOUND
-    # minutes later.
+    # Only preflight may be remembered across runs: Windows features can go off
+    # again, or never come on after the restart. Everything below is a fact
+    # about the VM, and each re-derives it cheaply -- fetch() returns on a
+    # matching digest, create() on an existing distro, bootstrap() on a matching
+    # guest marker -- so re-running them costs seconds and skipping them costs a
+    # WSL_E_DISTRO_NOT_FOUND minutes later.
     if image is not None:
         steps.append(step("fetch_image", fetch_image, always_run=True, progress=True))
     # On disk, not in memory: a setup that fails between creating the VM and
@@ -661,6 +682,7 @@ def default_steps(provider, *, cache_dir, template_dir: Path, domain,
 
     def first_bootstrap():
         _bootstrap(provider)
+        follow_app(provider)
         if restart_owed.exists():
             restart_new_vm(provider)
             restart_owed.unlink()
@@ -726,11 +748,15 @@ def reconnect_runtime(provider):
 
 
 def update_runtime(provider):
-    """Move the VM to the newest release speaking an API this host supports."""
+    """Move the VM to the newest release speaking an API this host supports, or
+    a VM on dev to dev's newest build: only follow_app takes one off it."""
     from host.client import ApiClient
+    from . import constants
     from .bootstrap import bootstrap
+    from .runtime_update import installed_ref
 
-    bootstrap(provider, update=True)
+    on_dev = installed_ref(provider) == constants.DEV_BRANCH
+    bootstrap(provider, update=True, ref=constants.DEV_BRANCH if on_dev else "")
     return ApiClient.for_provider(provider)
 
 

@@ -17,13 +17,27 @@ class BootstrapError(RuntimeError):
 
 # Downloaded in full before it runs: `curl | bash` executes whatever arrived
 # before a dropped connection. python3 covers a rootfs that ships without curl.
+# 75 is constants.BOOTSTRAP_NETWORK_EXIT; 22, curl's code for an HTTP error,
+# means the site answered, so nothing is blocked.
 _STUB = """set -euo pipefail
-if command -v curl >/dev/null 2>&1; then
-  script="$(curl -fsSL "$1")" || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
-else
-  script="$(python3 -c 'import sys, urllib.request; sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=60).read().decode())' "$1")" \\
-    || { echo "could not download the Eggie installer from $1" >&2; exit 1; }
-fi
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$1"
+  else
+    python3 -c 'import sys, urllib.error, urllib.request
+try:
+    sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=60).read().decode())
+except urllib.error.HTTPError as e:
+    print(e, file=sys.stderr)
+    sys.exit(22)' "$1"
+  fi
+}
+script="$(fetch "$1")" || {
+  rc=$?
+  echo "could not download the Eggie installer from $1" >&2
+  if [ "$rc" = 22 ]; then exit 1; fi
+  exit 75
+}
 EGGIE_RUNTIME_URL="$1" bash -c "$script"
 """
 _STUB_PATH = "/tmp/eggie-bootstrap.sh"
@@ -51,7 +65,9 @@ def _run(provider, argv, *, step: str):
         detail = _TERMINAL_ESCAPE.sub("", result.stderr or result.stdout).strip()
         raise BootstrapError(
             f"{step} failed inside the VM (exit {result.returncode})"
-            + (f":\n{detail}" if detail else "."))
+            + (f":\n{detail}" if detail else "."),
+            "bootstrap_no_network" if result.returncode == constants.BOOTSTRAP_NETWORK_EXIT
+            else "bootstrap_failed")
     return result
 
 
@@ -59,24 +75,40 @@ def _installed(provider) -> bool:
     return provider.exec(["test", "-s", constants.RUNTIME_MARKER], root=True).ok
 
 
+def _entrypoint(ref: str) -> str:
+    # dev's get.sh is tried with dev's runtime, before main serves it to everyone.
+    if ref == constants.DEV_BRANCH:
+        return constants.RUNTIME_URL.replace("/main/", f"/{constants.DEV_BRANCH}/")
+    return constants.RUNTIME_URL
+
+
 def bootstrap(provider, *, source: str | None = None, repair: bool = False,
-              update: bool = False) -> None:
+              update: bool = False, ref: str = "", by_app: bool = False) -> None:
     """Install the runtime in the VM unless it is already there.
 
     `repair` reinstalls regardless and tells the installer to keep the ref it
     has and recreate the api container. `update` moves to the newest release
     speaking an API this host supports, leaving an up-to-date VM untouched.
+    `ref` names a branch instead, `by_app` says this app chose it. A ref in the
+    environment beats both.
     """
-    if not repair and not update and _installed(provider):
+    installed = _installed(provider)
+    if installed and not repair and not update:
         return
+    named = os.environ.get("EGGIE_RUNTIME_REF", "")
+    if named:
+        ref, by_app = named, False
+    elif not installed and constants.APP_RUNTIME_REF:
+        ref, by_app = constants.APP_RUNTIME_REF, True
     url = _shell_safe(
-        source or os.environ.get("EGGIE_RUNTIME_URL") or constants.RUNTIME_URL,
+        source or os.environ.get("EGGIE_RUNTIME_URL") or _entrypoint("" if named else ref),
         "EGGIE_RUNTIME_URL")
     apis = ",".join(str(n) for n in sorted(constants.SUPPORTED_API))
     assignments = [f"EGGIE_RUNTIME_API={apis}"]
-    ref = os.environ.get("EGGIE_RUNTIME_REF")
     if ref:
         assignments.append(f"EGGIE_RUNTIME_REF={_shell_safe(ref, 'EGGIE_RUNTIME_REF')}")
+    if by_app:
+        assignments.append("EGGIE_RUNTIME_BY_APP=1")
     if repair:
         assignments.append("EGGIE_RUNTIME_REPAIR=1")
     if update:

@@ -103,6 +103,9 @@ function Column({ theme }: { theme: "light" | "dark" }) {
           <TextField label="Name" value="weekend shop" onChange={() => {}} hint={<>It’ll be called <strong>weekend-shop</strong></>} />
         </div>
         <div className={s.wide}>
+          <TextField label="Name" value="café" onChange={() => {}} warning={<>It’ll be called <strong>caf</strong>. Other letters are left out.</>} />
+        </div>
+        <div className={s.wide}>
           <TextField label="Name" value="recipe-box" onChange={() => {}} error="There’s already a project called recipe-box." />
         </div>
         <div className={s.wide}>

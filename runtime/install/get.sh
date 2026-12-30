@@ -10,10 +10,79 @@ export GIT_TERMINAL_PROMPT=0
 
 REPO="${EGGIE_RUNTIME_REPO:-https://github.com/eggie-io/eggie}"
 MARKER=/opt/eggie/runtime.version
+# Which build of a branch is installed; absent for a release.
+BUILD=/opt/eggie/runtime.build
+# The branch an app moved this VM to (EGGIE_RUNTIME_BY_APP=1); absent when a
+# person chose it. The app takes only the former back to a release.
+BY_APP=/opt/eggie/runtime.by-app
 RUNTIME_DIR=/opt/eggie/runtime
 # Script-scoped, not local to main: the EXIT trap below runs after main
 # returns, once main's own locals are already out of scope.
 tmp=
+# The host tells "blocked network" from any other failure by this code; equal
+# to BOOTSTRAP_NETWORK_EXIT in host/core/constants.py.
+NETWORK_EXIT=75
+
+# site_problem <url>: "<what went wrong><tab><host>", or nothing when any HTTP
+# answer comes back.
+site_problem() {
+  local rc=0 problem status
+  # A dead resolver takes 10 s to say so; a shorter limit would hide it as "no answer".
+  status="$(curl -sS "$1" -o /dev/null --connect-timeout 12 --max-time 15 -w '%{http_code}' 2>/dev/null)" || rc=$?
+  # A slow line can time out after the site has answered.
+  if (( rc == 0 )) || [[ -n "$status" && "$status" != 000 ]]; then
+    return 0
+  fi
+  case "$rc" in
+    6) problem="name not found" ;;
+    7|28) problem="no answer" ;;
+    60) problem="certificate not trusted" ;;
+    *) problem="curl error $rc" ;;
+  esac
+  printf '%s\t%s\n' "$problem" "${1#*://}"
+}
+
+# unreachable_sites: the sites an install downloads from that do not answer,
+# on one line grouped by problem. Docker Hub's file host is left out: it changes,
+# and a retired name here would blame every failure on the network.
+unreachable_sites() {
+  command -v curl >/dev/null 2>&1 || return 0
+  local site mirrors=(http://archive.ubuntu.com http://security.ubuntu.com)
+  [[ "$(uname -m)" == x86_64 ]] || mirrors=(http://ports.ubuntu.com)
+  {
+    for site in https://github.com https://codeload.github.com \
+        https://raw.githubusercontent.com https://ghcr.io \
+        https://pkg-containers.githubusercontent.com https://registry-1.docker.io \
+        https://auth.docker.io https://download.docker.com https://cli.github.com \
+        https://deb.nodesource.com https://registry.npmjs.org "${mirrors[@]}"; do
+      site_problem "$site" &
+    done
+    wait
+  } | sort | awk -F '\t' '
+    $1 != problem { if (problem) printf " (%s); ", problem; problem = $1; printf "%s", $2; next }
+    { printf ", %s", $2 }
+    END { if (problem) printf " (%s)\n", problem }'
+}
+
+# Asked only after a failure: a wrong answer must never stop an install that
+# would have worked.
+on_exit() {
+  local rc=$? blocked
+  trap - EXIT
+  # tmp is set under the update lock; before that stack.next.yml is another run's.
+  if [[ -n "$tmp" ]]; then
+    rm -rf "$tmp"
+    rm -f /opt/eggie/stack.next.yml
+  fi
+  if (( rc )); then
+    blocked="$(unreachable_sites)" || blocked=""
+    if [[ -n "$blocked" ]]; then
+      echo "could not reach $blocked" >&2
+      rc=$NETWORK_EXIT
+    fi
+  fi
+  exit "$rc"
+}
 
 # release_api <repo> <tag>: the api number a release declares; empty when it
 # declares none (every release cut before release.json existed).
@@ -64,7 +133,31 @@ resolve_ref() {
   return 1
 }
 
+# fetch_runtime <ref or commit>: its runtime/ directory, into $tmp/runtime.
+fetch_runtime() {
+  rm -rf "$tmp/runtime"
+  if ! curl -fsSL "$REPO/archive/$1.tar.gz" -o "$tmp/runtime.tar.gz"; then
+    echo "could not download Eggie runtime $1 from $REPO" >&2
+    exit 1
+  fi
+  if ! tar -xzf "$tmp/runtime.tar.gz" -C "$tmp" --strip-components=1 --wildcards '*/runtime/' 2>/dev/null; then
+    echo "$1 of $REPO is not a readable archive or has no runtime/ directory" >&2
+    exit 1
+  fi
+  if [[ ! -f "$tmp/runtime/install/install.sh" ]]; then
+    echo "$1 of $REPO has no runtime/install/install.sh" >&2
+    exit 1
+  fi
+}
+
+# record_source: where boot-update.sh fetches the next update from.
+record_source() {
+  printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
+    "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
+}
+
 main() {
+  trap on_exit EXIT
   export DEBIAN_FRONTEND=noninteractive
   local missing=() pkg
   for pkg in ca-certificates curl git; do
@@ -131,8 +224,19 @@ main() {
   local ref installed="" update=0
   [[ "${EGGIE_RUNTIME_UPDATE:-}" == 1 ]] && update=1
   [[ -s "$MARKER" ]] && installed="$(cat "$MARKER")"
+  # The VM's own updater decided before it got the lock. An app that moved the
+  # VM in between has the last word.
+  if (( update )) && [[ -n "${EGGIE_RUNTIME_FROM:-}" && -n "$installed" \
+        && "$installed" != "$EGGIE_RUNTIME_FROM" ]]; then
+    echo "Eggie runtime $installed replaced $EGGIE_RUNTIME_FROM meanwhile; keeping it"
+    return 0
+  fi
   ref="$(resolve_ref "$REPO" "$MARKER")"
-  if (( update )) && [[ "$ref" == "$installed" ]]; then
+  # A release never changes under its name. A branch does: an update that
+  # names the installed branch (boot-update.sh, once its images moved) installs
+  # it again.
+  if (( update )) && [[ "$ref" == "$installed" ]] \
+      && [[ -z "${EGGIE_RUNTIME_REF:-}" || "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Eggie runtime $ref is already installed"
     return 0
   fi
@@ -146,21 +250,38 @@ main() {
   echo "installing Eggie runtime $ref"
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "${tmp:-}"; rm -f /opt/eggie/stack.next.yml' EXIT
-  if ! curl -fsSL "$REPO/archive/$ref.tar.gz" -o "$tmp/runtime.tar.gz"; then
-    echo "could not download Eggie runtime $ref from $REPO" >&2
-    exit 1
+  fetch_runtime "$ref"
+  # A branch that has images of its own is installed at the commit they were
+  # built from: its head may be ahead of them while CI is still building.
+  local build="" commit
+  if [[ ! "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ \
+        && "${EGGIE_IMAGE_VERSION:-$ref}" == "$ref" \
+        && -f "$tmp/runtime/install/lib/branch-images.sh" ]]; then
+    build="$(bash "$tmp/runtime/install/lib/branch-images.sh" build "$ref")" || exit 1
+    read -r _ commit _ <<<"$build" || true
+    if [[ "${commit:-}" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "the images of $ref were built from $commit"
+      fetch_runtime "$commit"
+    fi
   fi
-  if ! tar -xzf "$tmp/runtime.tar.gz" -C "$tmp" --strip-components=1 --wildcards '*/runtime/' 2>/dev/null; then
-    echo "$ref of $REPO is not a readable archive or has no runtime/ directory" >&2
-    exit 1
+  # A named ref skips resolve_ref's API check. An update nobody watches must
+  # not move a VM to an API its host cannot talk to.
+  if (( update )) && [[ -n "${EGGIE_RUNTIME_REF:-}" && -n "${EGGIE_RUNTIME_API:-}" ]]; then
+    local api
+    api="$(cat "$tmp/runtime/release.json" 2>/dev/null | tr -d ' \n' \
+           | sed -n 's/.*"api":\([0-9][0-9]*\).*/\1/p')" || true
+    if [[ -z "$api" || ",$EGGIE_RUNTIME_API," != *",$api,"* ]]; then
+      echo "the newest $ref speaks API ${api:-unknown}, but this machine accepts $EGGIE_RUNTIME_API;" \
+           "staying on ${installed:-what is installed}. Update the Eggie app first, or on a server" \
+           "run the install command again" >&2
+      exit 1
+    fi
   fi
-  if [[ ! -f "$tmp/runtime/install/install.sh" ]]; then
-    echo "$ref of $REPO has no runtime/install/install.sh" >&2
-    exit 1
+  # A failed update leaves the old runtime, which must keep updating from where
+  # it came: its source is replaced only once the new one is in.
+  if (( ! update )) || [[ ! -s /opt/eggie/runtime.env ]]; then
+    record_source
   fi
-  printf 'EGGIE_RUNTIME_URL=%q\nEGGIE_RUNTIME_REPO=%q\n' \
-    "${EGGIE_RUNTIME_URL:-$REPO/raw/main/runtime/install/get.sh}" "$REPO" > /opt/eggie/runtime.env
 
   # Next to /opt/eggie/.env so compose reads the docker GID the stack needs.
   # .env still names the installed release's images, so the new release's
@@ -189,6 +310,16 @@ main() {
   mv "$tmp/runtime" "$RUNTIME_DIR"
   chmod 755 "$RUNTIME_DIR"
 
+  # Before install.sh: cut short after it, the VM would pass for one a person
+  # put on the branch. On a VM still on its release the note means nothing.
+  # A VM already on the branch keeps whoever put it there.
+  local release=0
+  [[ "$ref" =~ ^runtime-v[0-9]+\.[0-9]+\.[0-9]+$ ]] && release=1
+  if [[ "${EGGIE_RUNTIME_BY_APP:-}" == 1 && "$installed" != "$ref" ]] && (( ! release )); then
+    printf '%s\n' "$ref" > "$BY_APP"
+    chmod 644 "$BY_APP"
+  fi
+
   local args=("$ref")
   if [[ "${EGGIE_RUNTIME_REPAIR:-}" == 1 ]]; then
     args+=(--repair)
@@ -207,6 +338,22 @@ main() {
       fi
     fi
     exit "$rc"
+  fi
+  # After install.sh, never before: branch-images.sh takes this for the build
+  # that is installed, so a failed or interrupted update is tried again.
+  if [[ -n "$build" ]]; then
+    printf '%s\n' "$build" > "$BUILD.next"
+    chmod 644 "$BUILD.next"
+    mv "$BUILD.next" "$BUILD"
+  else
+    rm -f "$BUILD"
+  fi
+  record_source
+  # A ref named outside update mode is a person's choice, even of the branch an
+  # app had already picked.
+  if (( release )) \
+      || [[ -n "${EGGIE_RUNTIME_REF:-}" && "${EGGIE_RUNTIME_BY_APP:-}" != 1 && "$update" == 0 ]]; then
+    rm -f "$BY_APP"
   fi
   rm -rf "$RUNTIME_DIR.prev" "$RUNTIME_DIR.prev.version"
 }

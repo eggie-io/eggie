@@ -1,0 +1,57 @@
+<template data-screen="settings">
+  <section class="pad">
+    <h2 class="title">Settings</h2>
+    <label class="setting">
+      <input type="checkbox" data-setting="autostart" data-action="toggle-autostart">
+      <span>Open Eggie when I sign in</span>
+    </label>
+    <p class="hint" data-when="unavailable">Only an installed Eggie can open when you sign in.</p>
+    <p class="hint" data-field="error"></p>
+    <div data-when="vm_exists">
+      <label class="setting">
+        <input type="checkbox" data-setting="local-address" data-action="toggle-local-address" disabled>
+        <span>Always use addresses that work without internet</span>
+      </label>
+      <p class="hint">Projects open at my-shop.localhost instead of my-shop.local.eggie.space.
+        Turn this on if project pages don't open.</p>
+      <p class="hint" data-field="address_error"></p>
+    </div>
+    <div class="setting-account" data-when="signed_in">
+      <p><span data-when="email">Signed in as <b data-field="email"></b></span>
+        <span data-when="no_email">Signed in to Eggie</span></p>
+      <button class="btn-secondary" data-action="sign-out-ask">Sign out</button>
+    </div>
+    <div class="alert alert-warning" data-sign-out hidden>
+      <span class="ic ic-alert-triangle" aria-hidden="true"></span>
+      <p>Your agents lose access to your cloud kitchens until you sign in again.</p>
+      <div class="row">
+        <button class="btn-secondary" data-action="sign-out-cancel">Cancel</button>
+        <button class="btn-danger" data-action="sign-out">Sign out</button>
+      </div>
+    </div>
+    <div class="setting-account" data-when="vm_exists">
+      <p>Removes the Linux machine on this computer and every project in it.</p>
+      <button class="btn-secondary" data-action="uninstall"><span class="ic ic-trash" aria-hidden="true"></span>Uninstall Eggie…</button>
+    </div>
+    <div class="row"><button class="btn-secondary" data-action="settings-back">Back</button></div>
+  </section>
+</template>
+
+<template data-screen="quit-confirm">
+  <section class="pad centered">
+    <h2 class="title">Eggie is still working</h2>
+    <p class="lede">Quitting now stops what it is doing and turns the kitchen off.</p>
+    <div class="row">
+      <button class="btn-primary" data-action="quit-anyway">Quit anyway</button>
+      <button class="btn-secondary" data-action="quit-cancel">Cancel</button>
+    </div>
+  </section>
+</template>
+
+<template data-screen="quitting">
+  <section class="pad centered">
+    <span class="spinner" aria-hidden="true"></span>
+    <h2 class="title">Stopping Eggie…</h2>
+    <p class="lede">Turning the kitchen off. The window closes by itself.</p>
+  </section>
+</template>

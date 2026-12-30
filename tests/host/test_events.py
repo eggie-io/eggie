@@ -43,6 +43,31 @@ def test_sanitize_hides_other_absolute_paths_and_caps_length():
     assert "<path>" in out and len(out) <= 200
 
 
+def test_a_network_share_is_cleaned_like_any_path():
+    out = sanitize(r"could not read \\fs01.corp\images\sxs now", home="", user="")
+    assert out == "could not read <path> now"
+
+
+def test_a_file_error_under_the_home_folder_keeps_the_file_name():
+    # Python doubles the backslashes in a file error; that is not a network share.
+    error = FileNotFoundError(2, "No such file", "C:\\Users\\Ana\\Eggie\\cache\\ubuntu.wsl")
+    assert "ubuntu.wsl" in sanitize(str(error), home="C:\\Users\\Ana", user="Ana")
+
+
+def test_sanitize_keeps_the_end_of_a_long_error_where_the_cause_is():
+    out = sanitize("installing Eggie failed: " + "noise " * 100 + "could not reach ghcr.io (no answer)",
+                   home="", user="")
+    assert out.startswith("installing Eggie failed: ") and out.endswith("could not reach ghcr.io (no answer)")
+    assert len(out) == 200
+
+
+def test_sanitize_cleans_before_it_cuts():
+    # A name cut in half would no longer match and would leave the computer.
+    for pad in range(120, 180):
+        out = sanitize("x " * 60 + "Ana Maria" + " y" * (pad // 2), home="", user="Ana Maria")
+        assert "Ana" not in out and "Maria" not in out
+
+
 def test_sanitize_hides_the_computer_name_on_its_own_and_without_its_domain():
     # On WSL the guest's host name is the Windows computer name, often the person's.
     out = sanitize("sudo: unable to resolve host ANAS-MACBOOK-PRO; ssh anas-macbook-pro.local",

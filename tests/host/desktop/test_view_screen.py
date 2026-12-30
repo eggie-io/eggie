@@ -81,6 +81,15 @@ def test_an_old_runtime_api_starts_the_update_once_then_stays_on_home():
     assert _screen("update_runtime", "", vm_exists=True, update_tried=True) == Screen("home")
 
 
+def test_a_vm_owed_another_runtime_is_moved_once_it_runs_and_only_once_a_launch():
+    owed = dict(vm_exists=True, runtime_move=True)
+    assert _screen("home", "running", **owed) \
+        == Screen("runtime-update:running", action="start_runtime_update")
+    assert _screen("home", "stopped", **owed) == Screen("home")
+    assert _screen("home", "running", update_tried=True, **owed) == Screen("home")
+    assert _screen("home", "running", setting_up=True, **owed) == Screen("home")
+
+
 @pytest.mark.parametrize("route", ["unreachable", "unresponsive"])
 def test_a_broken_local_vm_still_lands_on_home_with_the_cloud_kitchens(route):
     assert _screen(route, "", vm_exists=True) == Screen("home")

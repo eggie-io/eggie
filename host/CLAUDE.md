@@ -41,6 +41,10 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
   argument that downloads `EGGIE_RUNTIME_URL` in full and runs it, forwarding `EGGIE_RUNTIME_REF`
   when set and `EGGIE_RUNTIME_REPAIR=1` on repair. Values are checked against a shell-safe pattern
   because the argument is re-parsed by `wsl.exe`/`ssh`.
+- `core/runtime_update.py` — which runtime this app brings. `constants.APP_RUNTIME_REF` is `dev` in
+  a candidate built from `dev` (stamped, never committed), else empty. `move_for()` decides,
+  `follow_app()` moves the VM in update mode, from setup and once per launch from the window, and
+  never raises. Only a VM an app put on a branch (`runtime.by-app`) is taken back to a release.
 - `client.py` — `ApiClient`, the only way the host reaches project logic. Reads the token through
   `provider.exec()`; maps every non-2xx body to `ApiError(code, message, status)`, a refused
   connection to `ApiUnavailableError`, a failed job to `JobFailedError` carrying the guest's stderr.
@@ -48,6 +52,10 @@ in `runtime/`, not here. Tests: `tests/host/`, plus the top-level `tests/test_*_
 - `core/cloud/` — the app's own Eggie account (`account.py`: device-code sign-in, `account.json`
   0600 next to `settings.json`, one refresh at a time) and `client.py` (`CloudClient`: kitchens,
   catalogs, agent keys), both straight to the service, not through the VM.
+- `core/app_update.py` — which `app-v*` release the **Update** button offers. A public app sees
+  public releases only. A release candidate (`constants.APP_CANDIDATE`, stamped by the release
+  workflow, never committed) and a machine with `EGGIE_APP_CANDIDATES=1` also see
+  `app-vX.Y.Z-rc.N`. Use `constants.APP_FULL_VERSION` wherever the app names itself.
 - `core/install.py`, `core/status.py`, `core/diagnose.py` — the setup steps, readiness probe and
   doctor, shared by the CLI and the desktop app.
 - `core/connect/` — `eggie connect` and the desktop app's Connect an agent (signed in with the app's account): `flow.Connector` joins
@@ -86,6 +94,9 @@ output. Nothing may spawn `wsl.exe`/`limactl`.
 
 ## Things that will bite you
 
+- `wsl --status` exits 0 with Virtual Machine Platform off, and `wsl.exe` prints warnings on stderr
+  but the error itself on stdout. Ask Windows about the platform (`VM_PLATFORM_QUERY`), and never
+  report only one of the two streams.
 - WSL's service can hang (`Wsl/Service/CreateInstance/0x8007274c`, often after sleep) while
   `wsl -l --running` still lists `eggie-vm` — "listed as running" never proves it answers.
   `Wsl2Provider` raises `VmUnresponsive` from `exec()` and `_meta()` on that code; `recover()`

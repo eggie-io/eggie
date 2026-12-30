@@ -15,6 +15,6 @@ RUN pip install --no-cache-dir debugpy==1.8.5
 USER api
 
 # No --wait-for-client: the container starts and serves normally, and the
-# debugger attaches whenever you want it. Waiting would hang the HEALTHCHECK
-# and leave restart:always looping a container nobody has attached to yet.
+# debugger attaches whenever you want it. Waiting would leave the console
+# without its API until somebody attaches.
 CMD ["python", "-m", "debugpy", "--listen", "0.0.0.0:5678", "-m", "eggie_api"]

@@ -48,6 +48,11 @@ def _never_the_real_desktop(monkeypatch):
     monkeypatch.setattr(cli, "_desktop_factory", StubDesktop)
 
 
+@pytest.fixture(autouse=True)
+def _project_names_resolve(monkeypatch):
+    monkeypatch.setattr("host.core.local_name.socket.gethostbyname", lambda name: "127.0.0.1")
+
+
 class FailingDestroyProvider(StubProvider):
     def destroy(self):
         raise RuntimeError("wsl.exe not found")
@@ -180,6 +185,8 @@ def test_headless_setup_stands_back_while_another_setup_runs(provisionable):
 
 
 class Events:
+    enabled = True
+
     def __init__(self):
         self.sent = []
 
@@ -553,3 +560,14 @@ def test_the_installed_app_reaches_the_window_with_events_on(monkeypatch):
     result = runner.invoke(cli.app, ["setup"])
     assert result.exit_code == 0
     assert captured["events"].enabled
+
+
+def test_headless_setup_counts_a_blocked_project_name(provisionable):
+    events = Events()
+    provisionable.setattr(cli, "_events_factory", lambda: events)
+    provisionable.setattr("host.core.local_name.socket.gethostbyname", lambda name: "0.0.0.0")
+    result = runner.invoke(cli.app, ["setup", "--headless"])
+    assert result.exit_code == 0
+    assert [name for name, _ in events.sent] == [
+        "env_setup_started", "env_setup_succeeded", "app_error"]
+    assert events.sent[-1][1]["error_code"] == "local_name_unresolved"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boot, landingPath, takeHandoff } from "./boot";
+import { boot, createBoot, landingPath, START_GRACE_MS, takeHandoff } from "./boot";
 
 type Reply = { status: number; body?: unknown; raw?: string } | "refused";
 
@@ -58,17 +58,17 @@ describe("boot", () => {
     expect((await boot({ fetch, handoff: null })).site).toBeUndefined();
   });
 
-  it("is notAnswering when the API refuses the connection", async () => {
+  it("is starting when the API refuses the connection", async () => {
     const { fetch } = api({ "GET /api/health": "refused" });
     const result = await boot({ fetch, handoff: null });
-    expect(result).toEqual({ kind: "notAnswering" });
+    expect(result).toEqual({ kind: "starting" });
     expect("site" in result).toBe(false);
   });
 
-  it("is notAnswering when something other than the API answers /api/health", async () => {
+  it("is starting when something other than the API answers /api/health", async () => {
     const { fetch } = api({ "GET /api/health": { status: 200, raw: "<!doctype html>" } });
     const result = await boot({ fetch, handoff: null });
-    expect(result).toEqual({ kind: "notAnswering" });
+    expect(result).toEqual({ kind: "starting" });
     expect("site" in result).toBe(false);
   });
 
@@ -169,6 +169,65 @@ describe("boot", () => {
       "GET /api/account": refusal(500, "internal_error"),
     });
     expect(await boot({ fetch, handoff: null })).toEqual({ kind: "notAnswering", site: null, webApp: null });
+  });
+});
+
+describe("createBoot", () => {
+  function kitchen() {
+    const routes: Record<string, Reply> = {
+      "GET /api/health": "refused",
+      "POST /api/session": OK,
+      "GET /api/session": refusal(401, "not_signed_in"),
+      "GET /api/account": ACCOUNT("signed_in"),
+    };
+    const clock = { ms: 0 };
+    const run = createBoot({ fetch: api(routes).fetch, handoff: "code", now: () => clock.ms });
+    return { routes, clock, run };
+  }
+
+  it("still has the sign-in code once the kitchen is up", async () => {
+    const { routes, run } = kitchen();
+    expect(await run()).toMatchObject({ kind: "starting" });
+    routes["GET /api/health"] = HEALTHY;
+    expect(await run()).toMatchObject({ kind: "signedIn" });
+  });
+
+  it("presents a code the API has seen only once", async () => {
+    const { routes, run } = kitchen();
+    routes["GET /api/health"] = HEALTHY;
+    routes["GET /api/account"] = refusal(500, "internal_error");
+    expect(await run()).toMatchObject({ kind: "notAnswering" });
+    routes["GET /api/account"] = ACCOUNT("signed_in");
+    expect(await run()).toMatchObject({ kind: "signedOut" });
+  });
+
+  it("is notAnswering once the kitchen had its time to start", async () => {
+    const { clock, run } = kitchen();
+    expect(await run()).toMatchObject({ kind: "starting" });
+    clock.ms = START_GRACE_MS - 1;
+    expect(await run()).toMatchObject({ kind: "starting" });
+    clock.ms = START_GRACE_MS;
+    expect(await run()).toMatchObject({ kind: "notAnswering" });
+  });
+
+  it("does not present a stale code after a long silence", async () => {
+    const { routes, clock, run } = kitchen();
+    await run();
+    clock.ms = START_GRACE_MS;
+    await run();
+    routes["GET /api/health"] = HEALTHY;
+    // Not handoff_spent: a site then signs in again by itself.
+    expect(await run()).toMatchObject({ kind: "signedOut", reason: "not_signed_in" });
+  });
+
+  it("gives a kitchen that answered in between its full time again", async () => {
+    const { routes, clock, run } = kitchen();
+    await run();
+    routes["GET /api/health"] = HEALTHY;
+    await run();
+    routes["GET /api/health"] = "refused";
+    clock.ms = START_GRACE_MS;
+    expect(await run()).toMatchObject({ kind: "starting" });
   });
 });
 

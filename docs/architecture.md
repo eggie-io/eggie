@@ -45,8 +45,10 @@ This is everything the two halves agree on. It is small on purpose:
 
 | Item | Value | Direction |
 |---|---|---|
-| Bootstrap | fetch `runtime/install/get.sh` from `main`, run it with `bash` | host → VM |
+| Bootstrap | fetch `runtime/install/get.sh` from `main` (from `dev` for the `dev` runtime), run it with `bash` | host → VM |
+| Blocked network | the bootstrap exits `75` when it failed and a site it installs from does not answer | VM → host |
 | Installed marker | `/opt/eggie/runtime.version` | VM → host |
+| Moved by an app | `EGGIE_RUNTIME_BY_APP=1` to `get.sh`, which keeps the branch in `/opt/eggie/runtime.by-app` | both ways |
 | API token | `/opt/eggie/api.token` | VM → host |
 | API | port `39099`, `GET /health` returns `api` (wire-protocol number) | VM → host |
 | Accepted API numbers | `/opt/eggie/host.json` (`supported_api`) | host → VM |
@@ -107,7 +109,7 @@ State lives in `/opt/eggie/state.db` (sqlite). Slow compose work runs as in-proc
    folders the API doesn't know).
 2. The API parses the compose file and detects the web service and its port (`domain/detect.py`).
 3. It writes a Traefik overlay (`domain/overlay.py`) that joins that service to the `edge` network
-   with a `Host(<project-id>.local.eggie.space)` rule, then runs `docker compose up` with the
+   with a rule for `<project-id>.local.eggie.space` and `<project-id>.localhost`, then runs `docker compose up` with the
    project's file plus the overlay. The project's own files are never edited. Secrets
    reach containers as environment variables through the compose process environment and win over
    the project's own `.env`; a non-empty literal a service sets in the compose file wins over them; the
@@ -115,7 +117,8 @@ State lives in `/opt/eggie/state.db` (sqlite). Slow compose work runs as in-proc
    File secrets (up to 64 KB) are written to `/opt/eggie/secrets/<project>/` at each start and mounted
    read-only at `/run/secrets/NAME` through the overlay's `secrets:`; the variable holds that path.
 4. `*.local.eggie.space` resolves to `127.0.0.1`, so the host's browser reaches Traefik through
-   the forwarded edge port. No hosts-file edits.
+   the forwarded edge port. No hosts-file edits. Where the name does not resolve, the API shows
+   the `.localhost` address instead (`services/local_address.py`).
 5. After a VM reboot, `LifecycleService.resume_all()` restarts the projects that were running.
 
 ### Site mode
@@ -170,6 +173,10 @@ the console shows for a cloud kitchen; the desktop app ships its own). Agents us
   A running VM also checks every 6 h (`eggie-update-check.timer`, writes `/opt/eggie/update/available.json`);
   the console offers **Update now**, which bumps `/opt/eggie/update/request` and `eggie-update-now.path` runs the same flow.
 - **Desktop app.** On launch it checks `app-vX.Y.Z` GitHub releases and offers **Update**.
+- **Before a release.** Work lands on `dev`, not `main`. Test VMs follow the `dev` images (the dev
+  channel) the same way, by build instead of by tag, and the app is tried as a signed release
+  candidate, `app-vX.Y.Z-rc.N`, that only candidates and test machines are offered. A runtime
+  release also freezes the `eggie-skills` commit it installs. See [releasing.md](releasing.md).
 - **Two version numbers.** The release number lives only in the tag. `API_VERSION` is the
   wire protocol; bump it only for an incompatible change to a route the host calls, and ship a
   host that accepts it first. See [releasing.md](releasing.md).

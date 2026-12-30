@@ -100,7 +100,7 @@ def run(provider, state, *, desktop, create=_default_create, start=_default_star
 
     logfile.setup(log_path)
     log.info("Eggie %s starting (resumed=%s, background=%s)",
-             constants.APP_VERSION, resumed, background)
+             constants.APP_FULL_VERSION, resumed, background)
     shell = Shell()
     controller = Controller(provider, desktop, settings, shell, push=shell.push)
     if not desktop.single_instance(controller.show, announce=not background, link=link,

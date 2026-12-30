@@ -1,10 +1,11 @@
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Button, Modal, TextField } from "@eggie/ui";
+import { Button, Modal } from "@eggie/ui";
 import { useCurrentAgent } from "../../agents/queries";
 import { ApiError } from "../../api/client";
 import { useCreateProject } from "../../projects/queries";
 import { slugify } from "../../projects/slugify";
+import { ProjectNameField } from "../ProjectNameField";
 import { WhatNext } from "./WhatNext";
 
 export function NewProjectModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -53,15 +54,14 @@ export function NewProjectModal({ open, onClose }: { open: boolean; onClose: () 
       }
     >
       <form id={formId} onSubmit={submit}>
-        <TextField
+        <ProjectNameField
           label="Name"
           value={name}
-          autoFocus
           onChange={(value) => {
             setName(value);
             if (create.isError) create.reset();
           }}
-          hint={slug ? <>Folder: <strong>~/projects/{slug}</strong></> : undefined}
+          preview={(slug) => <>Folder: <strong>~/projects/{slug}</strong></>}
           error={error}
         />
       </form>

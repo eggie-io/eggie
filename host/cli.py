@@ -121,7 +121,7 @@ def version():
     """Print the Eggie version."""
     from host.core import constants
 
-    typer.echo(f"eggie {constants.APP_VERSION}")
+    typer.echo(f"eggie {constants.APP_FULL_VERSION}")
 
 
 @app.command()
@@ -518,7 +518,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
 
     from host.core.events import error_code, failure_reason
     from host.core.install import SetupRunning, setup_lock
-    from host.desktop.telemetry import who
+    from host.desktop.telemetry import report_local_name, who
 
     steps = build_steps()
     events = _events_factory()
@@ -587,6 +587,7 @@ def setup(resume: bool = typer.Option(False, "--resume"),
         events.flush()
     events.send("env_setup_succeeded", {"duration_sec": int(time.monotonic() - started),
                                         **provider.take_setup_telemetry()})
+    report_local_name(events)
     events.flush()
     _open_at_login_once(root)
 

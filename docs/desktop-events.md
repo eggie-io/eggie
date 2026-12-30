@@ -34,7 +34,9 @@ and only from the installed app. A source run sends nothing unless `EGGIE_EVENTS
 | `place_chosen` | `place`: `cloud` or `computer`, pressed on "Where should your projects live?" |
 | `app_error` | `error_code` prefixed with the job (`connect`, `vm`, `recover`, `repair`, `runtime_update`, `uninstall`, `app_update`; `install` only for a failure outside any setup step), a cleaned `message`, and `where` (below) |
 
-`reason` is the cleaned message the setup log shows for the failed step.
+`reason` is the cleaned message the setup log shows for the failed step. A long one keeps its
+first 60 characters and its end, 200 in all; so does `message`. When Windows could not turn on a
+feature, `reason` holds the function and code Windows logged, not the sentence.
 
 `where` is the place in the app's code that raised the error, as
 `<module>.<function>:<line>` (for example `host.core.install.run_install:210`):
@@ -63,6 +65,7 @@ catalogued yet".
 | `macos_too_old` | preflight | macOS older than 13. |
 | `elevation_declined` | remediate, create_vm | The user dismissed the Windows administrator prompt (turning on WSL features, or forwarding a port). |
 | `wsl_features_failed` | remediate | `wsl --install --no-distribution` (turning on Virtual Machine Platform / WSL) failed. |
+| `wsl_features_still_off` | remediate | Turning the features on succeeded and Windows restarted, but Virtual Machine Platform is still off. |
 | `wsl_update_failed` | remediate | `wsl --update` (installing Store WSL) failed after up to three tries, or could not be run. |
 | `download_failed` | fetch_image, install_runtime | The Ubuntu image or the Lima download could not be fetched (network). |
 | `checksum_mismatch` | fetch_image, install_runtime | A download finished but its SHA-256 did not match. |
@@ -80,11 +83,12 @@ catalogued yet".
 | `port_forward_failed` | create_vm | A host port could not be forwarded into the VM (often another program holds it). |
 | `ssh_setup_failed` | ssh_alias | Lima's SSH details or the VM's host keys could not be read, or `~/.ssh` could not be written. |
 | `bootstrap_failed` | bootstrap | The Eggie installer inside the VM exited with an error (apt, Docker, image pull, skills). |
+| `bootstrap_no_network` | bootstrap | The Eggie installer failed and the VM could not reach one or more sites it downloads from (DNS, VPN, proxy, antivirus); the log names them. |
 | `bootstrap_incomplete` | bootstrap | The installer reported success but did not finish (no runtime marker). |
 | `bootstrap_bad_source` | bootstrap | The runtime URL or ref holds characters the VM command line cannot carry (dev overrides only). |
 | `api_unreachable` | connect, verify | The Eggie service inside the VM did not answer in time. |
 | `api_incompatible` | connect | The service inside the VM speaks an API version this app does not, and updating it did not help. |
-| `api_not_accepted` | connect | The service inside the VM refused this computer's token, even after a reinstall. |
+| `api_not_accepted` | connect | The service that answered refused this computer's token, even after a reinstall: most likely another account's Eggie holds the port. |
 | `api_error` | connect, verify | The service inside the VM answered with an error not listed above. |
 | `verify_no_answer` | verify | The test project never answered on its address. |
 | `verify_http_error` | verify | The test project answered, but not with HTTP 200. |
@@ -99,6 +103,7 @@ catalogued yet".
 | `webview_unavailable` | — (`app_error`) | The window could not open (on Windows usually the missing WebView2 runtime). |
 | `uncaught` | — (`app_error`) | An exception nothing caught; `message` says which. |
 | `bridge_reply_lost` | — (`app_error`) | The window loaded a new page before a call's answer arrived; harmless. `message` is the function name. |
+| `local_name_unresolved` | — (`app_error`) | Setup worked, but this computer cannot find `*.local.eggie.space` (a router, VPN or DNS filter refuses it), so projects open at `.localhost` instead. Sent once per setup. `message` says what the lookup answered. |
 
 ## Error reports
 

@@ -1,0 +1,67 @@
+<template data-screen="runtime-update:running">
+  <section class="pad pad-home">
+    <div class="home-main">
+      <div class="hero">
+        <div class="pan pan-busy" aria-hidden="true"></div>
+        <div class="hero-text">
+          <span class="badge badge-warm">Updating</span>
+          <h1 class="display">Updating Eggie inside the kitchen</h1>
+          <p class="lede">What runs inside your machine is changing to match this app.
+            It takes a few minutes. Your projects stay put.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template data-screen="runtime-update:failed">
+  <section class="pad pad-home">
+    <div class="home-main">
+      <div class="hero">
+        <div class="pan pan-burnt" aria-hidden="true">
+          <span class="pan-flag"><span class="ic ic-alert-triangle"></span></span>
+        </div>
+        <div class="hero-text">
+          <span class="badge badge-bad"><span class="ic ic-x-circle" aria-hidden="true"></span>Update didn't finish</span>
+          <h1 class="display">The kitchen couldn't catch up</h1>
+          <p class="lede">Eggie couldn't update what runs inside your machine, so this app
+            can't talk to it yet. Your projects are safe. Check your internet connection and try again.</p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-primary" data-action="retry-runtime-update"><span class="ic ic-refresh" aria-hidden="true"></span>Try again</button>
+        <button class="btn-secondary" data-action="doctor"><span class="ic ic-activity" aria-hidden="true"></span>Run Doctor</button>
+        <button class="btn-ghost" data-action="go-home">Back</button>
+      </div>
+      <details class="log"><summary>Show logs</summary>
+        <pre data-field="message"></pre>
+        <button class="btn-copy" data-action="copy-log">Copy log</button>
+        <button class="btn-copy btn-send" data-action="send-report" data-screen="runtime-update:failed">Send report</button></details>
+    </div>
+  </section>
+</template>
+
+<template data-screen="updates">
+  <section class="pad centered">
+    <div data-when="available">
+      <h2 class="title">Eggie <span data-field="available"></span> is ready</h2>
+      <p class="lede">Updating closes this window, installs the new version and opens it again.</p>
+      <div class="row"><button class="btn-primary" data-action="app-update"><span class="ic ic-download" aria-hidden="true"></span>Update</button>
+        <button class="btn-secondary" data-action="go-home">Not now</button></div>
+    </div>
+    <div data-when="none">
+      <h2 class="title">You're up to date</h2>
+      <p class="lede">What runs inside the kitchen updates itself whenever the machine starts.</p>
+      <div class="row"><button class="btn-secondary" data-action="go-home">Done</button></div>
+    </div>
+    <p class="hint">Version <span data-field="app_version"></span></p>
+  </section>
+</template>
+
+<template data-screen="app-update:running">
+  <section class="pad centered">
+    <h2 class="title">Downloading Eggie <span data-field="available"></span></h2>
+    <div class="bar"><span data-field="fraction"></span></div>
+    <p class="hint">The window closes when the installer starts.</p>
+  </section>
+</template>

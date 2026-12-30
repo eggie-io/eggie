@@ -2,10 +2,10 @@
 
 No provider and no client -- nothing here ever reaches the VM, the network
 or the filesystem. That is what makes this the only module in host/desktop
-worth testing, and why api.py stays thin enough to read in one sitting.
+worth testing, and why api/ stays thin.
 
 No user-facing copy lives here but 1d's tile notes, prices and default name;
-ui/index.html holds the rest, so the design board stays its single source.
+ui/screens/ holds the rest, so the design board stays its single source.
 """
 from __future__ import annotations
 
@@ -53,7 +53,8 @@ def newest_owned(kitchens: list[dict] | None) -> dict | None:
 def screen_for(*, signed_in: bool, pending_sign_in: bool, kitchens: list[dict] | None,
                kitchens_error: str, vm_exists: bool, route: str, state: str,
                resumed: bool, just_signed_in: bool, update_tried: bool,
-               linked: str = "", setting_up: bool = False) -> Screen:
+               linked: str = "", setting_up: bool = False,
+               runtime_move: bool = False) -> Screen:
     """Ordered: the earlier rule wins.
 
     A resumed launch still has the nothing-recorded shape and must continue
@@ -77,7 +78,9 @@ def screen_for(*, signed_in: bool, pending_sign_in: bool, kitchens: list[dict] |
         newest = newest_owned(kitchens)
         if newest:
             return Screen("connect", message=newest["id"])
-    if route == "update_runtime" and not update_tried and not setting_up:
+    # `runtime_move`: the VM works, but this app brings another runtime.
+    owed = route == "update_runtime" or (runtime_move and (route, state) == ("home", "running"))
+    if owed and not update_tried and not setting_up:
         return Screen("runtime-update:running", action="start_runtime_update")
     # A broken local VM is a failed card on Home (local_repair): its own screen
     # would hide every cloud kitchen.

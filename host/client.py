@@ -117,10 +117,13 @@ def project_id_for(name: str) -> str:
 # know about, and their own wording ("missing or invalid bearer token") tells
 # a non-technical user nothing they can act on.
 _GUIDANCE = {
-    "unauthorized": "The VM no longer accepts this token, which usually means "
-                    "the VM was rebuilt. Run `eggie setup` to reconnect.",
+    # Every account on the computer shares this port, each with a VM of its own.
+    "unauthorized": "The Eggie that answered does not accept this account. If "
+                    "Eggie is also running in another account on this computer, "
+                    "sign out of that account or restart the computer. If not, "
+                    "repair the connection in the Eggie app.",
     constants.API_UNCONFIGURED: "The VM has not finished setting itself up. "
-                                "Run `eggie setup`.",
+                                "Repair the connection in the Eggie app.",
 }
 
 

@@ -300,7 +300,7 @@ def test_the_upload_leaves_out_repositories_caches_and_the_generated_overlay(
     assert ".eggie/project.yml" in names
 
 
-def test_a_stale_token_is_reported_with_the_command_that_fixes_it():
+def test_a_refused_token_names_another_account_and_no_terminal_command():
     c, _ = client(lambda call: http_error(401, "unauthorized",
                                           "missing or invalid bearer token"))
     try:
@@ -308,7 +308,8 @@ def test_a_stale_token_is_reported_with_the_command_that_fixes_it():
         raise AssertionError("expected ApiError")
     except ApiError as e:
         assert e.api_code == "unauthorized"
-        assert "eggie setup" in str(e)
+        assert "another account" in str(e)
+        assert "eggie setup" not in str(e)
         # The API's own wording is kept, not replaced.
         assert "bearer token" in str(e)
 
@@ -320,7 +321,8 @@ def test_an_unconfigured_api_says_setup_has_not_finished():
         c.list_projects()
         raise AssertionError("expected ApiError")
     except ApiError as e:
-        assert "eggie setup" in str(e)
+        assert "not finished setting itself up" in str(e)
+        assert "eggie setup" not in str(e)
 
 
 def test_ensure_project_tolerates_one_that_already_exists():

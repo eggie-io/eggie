@@ -398,9 +398,9 @@ def connect_step(provider, *, client=None, reconnect=None, update=None,
             if again.api_code not in _TOKEN_CODES:
                 raise
             raise ApiNotAccepted(
-                "The Eggie service inside the virtual machine did not accept "
-                "this computer, and setting the virtual machine up again did "
-                f"not change that.\n{again.message}") from again
+                "The Eggie service that answered did not accept this computer, "
+                "and setting the virtual machine up again did not change "
+                f"that.\n{again.message}") from again
         return ("The Eggie service in the virtual machine was not accepting "
                 "this computer, and has been reconnected.")
     if updated:
@@ -582,6 +582,12 @@ _CODE_ACTIONS = {
                             "from. A VPN, an antivirus or a company network often blocks "
                             "them: pause it and try again. The log says what was blocked. "
                             "If it keeps failing, send us the report.",
+    # A repair gives the VM's own API the right token, so a second refusal
+    # comes from another account's Eggie holding the port.
+    "api_not_accepted": "Eggie is probably already running in another account on this "
+                        "computer, and only one account can use it at a time. Sign out of "
+                        "that account, or restart the computer, then try again. If no other "
+                        "account uses Eggie, send us the report.",
     "elevation_declined": "Windows asked for permission and it wasn't given. Try "
                           "again and choose Yes when Windows asks.",
 }

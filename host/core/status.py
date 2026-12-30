@@ -101,7 +101,11 @@ def probe(provider, *, client_factory=None) -> Readiness:
     # `.get` on a `None` or a list raises too, and belongs here rather than
     # crashing the caller.
     try:
-        api = client_factory(provider).health().get("api", 1)
+        client = client_factory(provider)
+        api = client.health().get("api", 1)
+        # /health takes no token: another account's Eggie on this port passes it.
+        if api in constants.SUPPORTED_API:
+            client.version()
     except Exception as e:
         return Readiness(vm_exists=True, vm_reachable=True,
                           runtime_version=runtime, problem=f"{e}",

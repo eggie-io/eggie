@@ -88,7 +88,7 @@ catalogued yet".
 | `bootstrap_bad_source` | bootstrap | The runtime URL or ref holds characters the VM command line cannot carry (dev overrides only). |
 | `api_unreachable` | connect, verify | The Eggie service inside the VM did not answer in time. |
 | `api_incompatible` | connect | The service inside the VM speaks an API version this app does not, and updating it did not help. |
-| `api_not_accepted` | connect | The service inside the VM refused this computer's token, even after a reinstall. |
+| `api_not_accepted` | connect | The service that answered refused this computer's token, even after a reinstall: most likely another account's Eggie holds the port. |
 | `api_error` | connect, verify | The service inside the VM answered with an error not listed above. |
 | `verify_no_answer` | verify | The test project never answered on its address. |
 | `verify_http_error` | verify | The test project answered, but not with HTTP 200. |

@@ -3,6 +3,7 @@
 The window calls this before it draws anything, so a provider that throws, a
 VM that is gone and an API that is silent all have to come back as facts.
 """
+from host.client import ApiError
 from host.core import constants
 from host.core.provider import Completed
 from host.core.status import Readiness, probe
@@ -53,12 +54,17 @@ class RaisingExecProvider:
         return Completed(0, "", "")
 
 
-def _client(health=None, error=None):
+def _client(health=None, error=None, refusal=None):
     class Client:
         def health(self):
             if error:
                 raise error
             return health or {"api": 1}
+
+        def version(self):
+            if refusal:
+                raise refusal
+            return "0.1.0"
     return lambda provider: Client()
 
 
@@ -114,6 +120,23 @@ def test_a_silent_api_is_not_ready_and_the_reason_is_kept():
     assert result.api_version is None
     assert "refused" in result.problem
     assert not result.ready
+
+
+def test_a_service_refusing_this_computer_is_not_ready_though_its_health_is_fine():
+    # /health takes no token, so another account's Eggie on the same port passes it.
+    result = probe(FakeProvider(), client_factory=_client(
+        refusal=ApiError("unauthorized", "not this computer", 401)))
+    assert result.vm_reachable and result.runtime_version == "0.1.0"
+    assert result.problem == "not this computer"
+    assert not result.ready
+
+
+def test_a_service_speaking_an_unsupported_api_is_not_asked_for_more():
+    # Its answer to anything else must not hide that the runtime needs an update.
+    unsupported = max(constants.SUPPORTED_API) + 1
+    result = probe(FakeProvider(), client_factory=_client(
+        health={"api": unsupported}, refusal=ApiError("unauthorized", "no", 401)))
+    assert (result.api_version, result.problem) == (unsupported, "")
 
 
 def test_probe_never_raises_when_exists_itself_throws():
